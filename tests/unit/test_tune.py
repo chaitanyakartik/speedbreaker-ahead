@@ -26,21 +26,26 @@ RATING_BY_RISE = {0.05: "1", 0.08: "2", 0.12: "3"}  # SIMULATED ratings, derived
 SMALL_GRID = {"events.k_sigma": [3.0, 4.0], "events.T_min_mps2": [1.2, 1.5]}
 
 
-def _write(root: Path, drive, chunks, truth, ratings=True):
+def _labels_csv(path: Path, drive, truth, humps=HUMPS, ratings=True):
+    breakers = iter(sorted(humps, key=lambda h: h["at_m"]))  # fwd drive: truth time order = chainage order
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["drive_id", "pass_dir", "t_video_s", "t_ms", "catalog_id", "class", "rating", "labeller", "note"])
+        for k, t in enumerate(truth):
+            rating = RATING_BY_RISE.get(next(breakers).get("rise_m"), "2") if t["class"] == "breaker" else ""
+            w.writerow([drive["drive_id"], "fwd", f"{k}.0", t["t_ms"], "", t["class"], rating if ratings else "",
+                        "SIMULATED", "SIMULATED"])
+
+
+def _write(root: Path, drive, chunks, truth, humps=HUMPS, ratings=True):
     d = root / drive["drive_id"]
     d.mkdir(parents=True)
     (d / "drive.json").write_text(json.dumps(drive))
     for ch in chunks:
         with gzip.open(d / f"chunk-{ch['seq']:05d}.json.gz", "wt") as fh:
             json.dump(ch, fh)
-    breakers = iter(sorted(HUMPS, key=lambda h: h["at_m"]))  # fwd drive: truth time order = chainage order
-    with open(d / "labels.csv", "w", newline="") as fh:
-        w = csv.writer(fh)
-        w.writerow(["drive_id", "pass_dir", "t_video_s", "t_ms", "catalog_id", "class", "rating", "labeller", "note"])
-        for k, t in enumerate(truth):
-            rating = RATING_BY_RISE[next(breakers)["rise_m"]] if t["class"] == "breaker" else ""
-            w.writerow([drive["drive_id"], "fwd", f"{k}.0", t["t_ms"], "", t["class"], rating if ratings else "",
-                        "SIMULATED", "SIMULATED"])
+    _labels_csv(d / "labels.csv", drive, truth, humps, ratings)
     return d
 
 
@@ -193,3 +198,79 @@ def test_cut_rule_matches_grade_of():
     c2, c3 = sv["J_star"] * sv["grade2_mult"], sv["J_star"] * sv["grade3_mult"]
     for q in (0.5, c2 - 1e-9, c2, (c2 + c3) / 2, c3, c3 + 1.0):
         assert tune._grade(q, c2, c3) == grade_of(q, sv)
+
+
+# ---------------- the grid reaches the detector ----------------
+BRAKING_HUMP = [{"at_m": 213.0, "rise_m": 0.08}]
+BRAKING_SPEC = {"route": [["straight", 400.0]], "speed_knots": [[0, 40], [200, 40], [215, 15], [400, 15]],
+                "humps": BRAKING_HUMP}  # the SIMULATED hump under hard braking of test_detect_drive (LEARNINGS)
+
+
+def test_grid_overrides_change_detection(tmp_path):
+    drive, chunks, truth = make_drive(BRAKING_SPEC, 21)
+    root = tmp_path / "drives"
+    _write(root, drive, chunks, truth, BRAKING_HUMP)
+    grid = {"masks.brake_hf_min_frac": [0.0, 0.3], "events.T_min_mps2": [1.2, 50.0]}
+    rep = tune.tune(_split(tmp_path, [drive["drive_id"]]), root, load_params(), grid, allow_simulated=True,
+                    echo=lambda *_: None)
+    by = {(r["overrides"]["masks.brake_hf_min_frac"], r["overrides"]["events.T_min_mps2"]): r for r in rep["rows"]}
+    assert by[(0.0, 1.2)]["tp"] == 1  # braking rule off: the hump is kept (flagged braking)
+    assert by[(0.3, 1.2)]["tp"] == 0 and by[(0.3, 1.2)]["is_default"]  # SPEC §8.5 rule as written drops it
+    for k in ((0.0, 50.0), (0.3, 50.0)):  # a threshold nothing reaches: no detection, precision n/a
+        assert by[k]["tp"] == 0 and by[k]["precision"]["value"] is None
+    assert rep["rows"][0]["overrides"] == {"masks.brake_hf_min_frac": 0.0, "events.T_min_mps2": 1.2}
+    assert len(rep["missed"]) == 1 and rep["missed"][0]["drive_id"] == drive["drive_id"]
+    lines = []
+    tune.print_report(rep, echo=lines.append)
+    text = "\n".join(lines)
+    assert "missed breaker labels" in text and "n/a (0/0)" in text
+
+
+def test_int_params_stay_int():
+    params = load_params()
+    g = tune.validate_grid({"events.rumble_min_triggers": [3, 4.0]}, params)
+    assert g == {"events.rumble_min_triggers": [3, 4]}
+    assert all(isinstance(v, int) for v in g["events.rumble_min_triggers"])
+    with pytest.raises(tune.Refused, match="integer"):
+        tune.validate_grid({"events.rumble_min_triggers": [3.5]}, params)
+
+
+# ---------------- the local raw store ----------------
+def test_dev_drive_from_the_local_raw_store(tmp_path):
+    from sba.adapters.local.fs_storage import FsStorage
+
+    drive, chunks, truth = make_drive(SPEC, 7)
+    did = drive["drive_id"]
+    st = FsStorage(tmp_path / "sba-data")
+    st.put_bytes(f"raw/{did}/drive.json", json.dumps(drive).encode())
+    for ch in chunks:
+        st.put_bytes(f"raw/{did}/chunk-{ch['seq']:05d}.json.gz", gzip.compress(json.dumps(ch).encode()))
+    _labels_csv(tmp_path / "sba-data" / "labels" / did / "labels.csv", drive, truth)
+    empty = tmp_path / "fixtures"
+    empty.mkdir()
+    rep = tune.tune(_split(tmp_path, [did]), empty, load_params(), SMALL_GRID, raw_root=tmp_path / "sba-data",
+                    allow_simulated=True, echo=lambda *_: None)
+    assert rep["drives"] == [did] and all(r["n_breaker_labels"] == len(HUMPS) for r in rep["rows"])
+
+
+# ---------------- the CLI success path ----------------
+def test_cli_success_path_and_out(tmp_path, capsys):
+    # A synthetic drive RELABELLED as real only inside this temp dir, to exercise the CLI's real path (as
+    # tests/unit/test_prove.py does). Never committed; nothing here is a measurement.
+    drive, chunks, truth = make_drive(SPEC, 8)
+    drive = dict(drive, provenance="real", simulated=False, source="pwa")
+    root = tmp_path / "drives"
+    _write(root, drive, chunks, truth)
+    split = _split(tmp_path, [drive["drive_id"]])
+    grid = tmp_path / "grid.json"
+    grid.write_text(json.dumps(SMALL_GRID))
+    out = tmp_path / "out" / "report.json"
+    argv = ["--split", str(split), "--drives-dir", str(root), "--grid", str(grid)]
+    assert tune.main(argv + ["--out", str(out)]) == 0
+    text = capsys.readouterr().out
+    assert text.startswith("== " + tune.BANNER + " ==") and "SIMULATED" not in text.splitlines()[0]
+    rep = json.loads(out.read_text())
+    assert rep["banner"] == tune.BANNER and len(rep["rows"]) == 4
+    before = _tree(tmp_path)
+    assert tune.main(argv) == 0
+    assert _tree(tmp_path) == before

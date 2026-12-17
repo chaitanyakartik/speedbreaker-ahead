@@ -1,4 +1,4 @@
-"""`make tune`: grid-search the detector's DEFAULT params on the DEV drives only (SPEC §13.1, §13.5). Never writes params.
+"""`make tune`: grid-search the detector's DEFAULT params on DEV drives only (SPEC §13.1, §13.5). Never writes params.
 
     python tools/tune.py [--split data/split.json] [--drives-dir DIR] [--grid grid.json] [--params FILE]
                          [--drive ID ...] [--out report.json]
@@ -99,14 +99,19 @@ def validate_grid(grid: dict, params: dict) -> dict:
         if not isinstance(vals, list) or not vals or not all(
                 isinstance(v, (int, float)) and not isinstance(v, bool) for v in vals):
             raise Refused(f"grid key {k!r}: values must be a non-empty list of numbers")
-        out[k] = list(dict.fromkeys(float(v) for v in vals))
+        if isinstance(cur, int):  # keep an int param an int (filters.bp_order, events.rumble_min_triggers, ...)
+            if not all(float(v).is_integer() for v in vals):
+                raise Refused(f"grid key {k!r} is an integer param; got {vals}")
+            out[k] = list(dict.fromkeys(int(v) for v in vals))
+        else:
+            out[k] = list(dict.fromkeys(float(v) for v in vals))
     return out
 
 
 def combos(grid: dict, params: dict) -> list[dict]:
     """Every combination, in grid order; the params' own values are always one row (added if the grid omits them)."""
     keys = list(grid)
-    default = {k: float(get_path(params, k)) for k in keys}
+    default = {k: get_path(params, k) for k in keys}
     rows = [dict(zip(keys, vs)) for vs in itertools.product(*(grid[k] for k in keys))]
     if default not in rows:
         rows.append(default)
@@ -299,10 +304,14 @@ def missed_report(default: dict) -> list[dict]:
         dets, m = default["dets"][dv["drive_id"]]
         for j in m["missed_label_idx"]:
             lab = dv["labels"][j]
-            near = [{"class": d["class"], "flags": d.get("flags") or [], "gap_s": round(abs(d["t_ms"] - lab["t_ms"]) / 1000, 2),
-                     "hit_len_m": (d.get("features") or {}).get("hit_len_m"),
-                     "hf_frac": (d.get("features") or {}).get("hf_frac")}
-                    for d in dets if d["class"] != "breaker" and abs(d["t_ms"] - lab["t_ms"]) <= TOL_S * 1000]
+            near = []
+            for d in dets:
+                gap_ms = abs(d["t_ms"] - lab["t_ms"])
+                if d["class"] == "breaker" or gap_ms > TOL_S * 1000:
+                    continue
+                f = d.get("features") or {}
+                near.append({"class": d["class"], "flags": d.get("flags") or [], "gap_s": round(gap_ms / 1000, 2),
+                             "hit_len_m": f.get("hit_len_m"), "hf_frac": f.get("hf_frac")})
             out.append({"drive_id": dv["drive_id"], "t_ms": lab["t_ms"], "catalog_id": lab.get("catalog_id") or "",
                         "rating": lab.get("rating") or "", "near_non_breaker": near})
     return out
@@ -359,8 +368,9 @@ def print_report(rep: dict, echo=print) -> None:
     if s is None:
         echo("SUGGESTION: none (no matched breaker pass with a rating in the speed range)")
     else:
-        echo(f"SUGGESTION (not applied, dev drives only): grade 2 from q ≥ {s['c2_mps2']:g}, grade 3 from q ≥ {s['c3_mps2']:g} "
-             f"m/s² agrees with {s['agree']}/{s['n']} ratings (current cuts: {s['current_agree']}/{s['n']}); "
+        echo(f"SUGGESTION (not applied, dev drives only): grade 2 from q ≥ {s['c2_mps2']:g}, "
+             f"grade 3 from q ≥ {s['c3_mps2']:g} m/s² agrees with {s['agree']}/{s['n']} ratings "
+             f"(current cuts: {s['current_agree']}/{s['n']}); "
              f"as params: {json.dumps(s['as_params'])}")
     if rep["missed"]:
         echo("")
