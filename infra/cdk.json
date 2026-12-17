@@ -1,0 +1,10 @@
+{
+  "app": "uv run --python 3.12 --group infra python app.py",
+  "context": {
+    "@aws-cdk/aws-lambda:recognizeLayerVersion": true,
+    "@aws-cdk/core:checkSecretUsage": true,
+    "@aws-cdk/core:crossStackReferencesDefaultStrong": true
+  },
+  "notices": false,
+  "cli-telemetry": false
+}

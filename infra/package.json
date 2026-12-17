@@ -1,0 +1,12 @@
+{
+  "name": "sba-infra",
+  "version": "1.0.0",
+  "description": "CDK app for Speed-Breaker Ahead (synth only until the owner deploys)",
+  "scripts": {
+    "synth": "cdk synth --quiet"
+  },
+  "devDependencies": {
+    "aws-cdk": "^2.1151.0"
+  },
+  "private": true
+}

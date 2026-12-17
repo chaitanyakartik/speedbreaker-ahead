@@ -26,6 +26,7 @@ STACK-LOCAL §13).
 | hypothesis | MPL-2.0 | tests |
 | httpx | BSD-3-Clause | API tests |
 | aws-cdk-lib, constructs | Apache-2.0 | `infra/` (synth only so far) |
+| aws-cdk (CLI, npm, in `infra/`) | Apache-2.0 | `cdk synth` |
 
 ## Map data
 - OpenStreetMap tile server (Tier 1 base map): data © OpenStreetMap contributors, ODbL. The attribution is shown on the

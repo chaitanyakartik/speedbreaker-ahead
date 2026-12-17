@@ -182,7 +182,7 @@ deploy to fail. The pipeline steps share one role built with CDK grants.
 | `voice_synth` (Tier 2) | `polly:SynthesizeSpeech` (resource `*`; the action has no per-voice ARN); `s3:PutObject` `voice/*` | public bucket |
 | `write_manifest` (Tier 2) | `s3:ListBucket` (prefix `voice/*`), `s3:PutObject` `voice/manifest.json` | public bucket |
 | pipeline / voice state machine roles | `lambda:InvokeFunction` on their own functions; log delivery | — |
-| CloudFront | OAC `s3:GetObject` | public bucket |
+| CloudFront | OAC `s3:GetObject`, granted in `SbaStateful` to any distribution of this account (`AWS:SourceArn` = `distribution/*`): naming the `SbaWeb` distribution would make a cross-stack cycle, and a second bucket policy in `SbaWeb` would overwrite the auto-delete one | public bucket |
 | browser (optional / Tier 2) | Location API key: `geo-maps:*` on the default provider | allowed referers: the CloudFront domain (+ ngrok while testing); **expires 2027-02-28** (results are unannounced; the README's "Run it yourself" says how to rotate it) |
 | `make rebuild` / `make process` / `make push-drives` / `make reset-demo` / `make publish-static` / `make clips-polly` / `make voice-aws` | run on the laptop with the owner's profile `winterhacks` (admin operations; `clips-polly` needs `polly:SynthesizeSpeech`) | — |
 

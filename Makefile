@@ -11,7 +11,7 @@ SBA_NGROK_DOMAIN := $(or $(SBA_NGROK_DOMAIN),$(call envval,SBA_NGROK_DOMAIN))
 SBA_DATA_DIR := $(or $(call envval,SBA_DATA_DIR),./.sba-data)
 
 .PHONY: help setup dev api web tunnel preview web-build test test-py test-web e2e prove prove-sim process rebuild \
-        import-drive import-sensorlogger synth freeze-params secrets-scan clips-polly synth-cdk bundle clean-data
+        import-drive import-sensorlogger synth freeze-params bundle secrets-scan clips-polly synth-cdk bundle clean-data
 
 help:
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | sort
@@ -83,8 +83,17 @@ secrets-scan: ## gitleaks over the tree and the whole history
 clips-polly: ## AWS (owner runs): the 53 English clips with Amazon Polly, profile winterhacks
 	AWS_PROFILE=winterhacks AWS_REGION=ap-south-1 $(PY) --with boto3 python tools/clips_polly.py
 
-synth-cdk: ## `cdk synth` only. Never deploys. Needs no AWS credentials.
-	cd infra && npx cdk synth --quiet
+bundle: ## Lambda zip contents in build/lambda: numpy + scipy for arm64 py3.12, plus sba/ (AWS-MIGRATION §3.3)
+	rm -rf build/lambda && mkdir -p build/lambda
+	uv pip install --quiet --python-platform aarch64-manylinux2014 --python-version 3.12 --only-binary=:all: \
+	  --target build/lambda numpy scipy
+	cp -R sba build/lambda/sba
+	rm -rf build/lambda/sba/api/local_server.py build/lambda/sba/eval build/lambda/sba/sim
+	find build/lambda -name __pycache__ -type d -prune -exec rm -rf {} +
+	@du -sh build/lambda | sed 's/^/unzipped bundle size: /'
+
+synth-cdk: bundle ## `cdk synth` only. Never deploys. Needs no AWS credentials.
+	cd infra && npm ci --silent && npx cdk synth --quiet
 
 clean-data: ## Delete the local store (.sba-data/). Asks first.
 	@read -p "Delete $(SBA_DATA_DIR)? [y/N] " a && [ "$$a" = y ] && rm -rf $(SBA_DATA_DIR)
