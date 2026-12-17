@@ -165,14 +165,13 @@ function drawTrace(cv: HTMLCanvasElement, tr: Trace, center: number, playhead: n
   g.fillStyle = '#151515'; g.fillRect(0, ovY, W, ovH);
   const D = Math.max(tr.duration_s, 1);
   const xo = (t: number) => (t / D) * W;
-  const per = Math.max(1, Math.floor(tr.a.length / W));
   let omax = 2;
   for (const v of tr.a) if (v != null && v > omax) omax = v;
   g.fillStyle = '#567';
   for (let px = 0; px < W; px++) {
     let m = 0;
-    const j0 = px * per;
-    for (let j = j0; j < Math.min(tr.a.length, j0 + per); j++) { const v = tr.a[j]; if (v != null && v > m) m = v; }
+    const j0 = Math.floor((px * tr.a.length) / W), j1 = Math.max(j0 + 1, Math.floor(((px + 1) * tr.a.length) / W));
+    for (let j = j0; j < Math.min(tr.a.length, j1); j++) { const v = tr.a[j]; if (v != null && v > m) m = v; }
     const h = (m / omax) * (ovH - 2);
     g.fillRect(px, ovY + ovH - h, 1, h);
   }
@@ -184,7 +183,9 @@ function drawTrace(cv: HTMLCanvasElement, tr: Trace, center: number, playhead: n
 function LabelDrive({ driveId }: { driveId: string }) {
   const [trace, setTrace] = useState<Trace | null>(null);
   const [rows, setRows] = useState<LabelRow[]>([]);
-  const [sync, setSync] = useState<Sync | null>(null);
+  const [sync, setSyncState] = useState<Sync | null>(null);
+  const syncRef = useRef<Sync | null>(null);
+  const setSync = (x: Sync | null) => { syncRef.current = x; setSyncState(x); };
   const [frozen, setFrozen] = useState(false);
   const [savePath, setSavePath] = useState('');
   const [passDir, setPassDir] = useState<'fwd' | 'rev' | ''>('');
@@ -195,9 +196,19 @@ function LabelDrive({ driveId }: { driveId: string }) {
   const [videoName, setVideoName] = useState('');
   const [tVideo, setTVideo] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [cursor, setCursor] = useState<number | null>(null); // a drive time picked on the trace (for "align")
+  const [cursor, setCursorState] = useState<number | null>(null); // a drive time picked on the trace (for "align")
+  const cursorRef = useRef<number | null>(null);
+  const setCursor = (x: number | null) => { cursorRef.current = x; setCursorState(x); };
   const [freeCenter, setFreeCenter] = useState(0); // trace centre when there is no sync
   const [lastIdx, setLastIdx] = useState<number | null>(null); // the last label added (1/2/3 and backspace act on it)
+  // Key presses can arrive faster than renders: label edits go through refs that update synchronously.
+  const rowsRef = useRef<LabelRow[]>([]);
+  const lastRef = useRef<number | null>(null);
+  const commitRows = (next: LabelRow[], last: number | null, dirtyNow = true) => {
+    rowsRef.current = next; lastRef.current = last;
+    setRows(next); setLastIdx(last);
+    if (dirtyNow) setDirty(true);
+  };
   const [dirty, setDirty] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'warn' | 'bad'; text: string } | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
@@ -211,8 +222,8 @@ function LabelDrive({ driveId }: { driveId: string }) {
       getJSON<LabelsResp>(`/v1/label/${driveId}/labels`, {}, 10000),
     ]).then(([t, l]) => {
       setTrace(t);
-      setRows(l.rows.map((r) => ({ t_video_s: Number(r.t_video_s), class: r.class, rating: (r.rating || '') as LabelRow['rating'],
-        catalog_id: r.catalog_id || '', labeller: r.labeller || '', note: r.note || '', t_ms: r.t_ms })));
+      commitRows(l.rows.map((r) => ({ t_video_s: Number(r.t_video_s), class: r.class, rating: (r.rating || '') as LabelRow['rating'],
+        catalog_id: r.catalog_id || '', labeller: r.labeller || '', note: r.note || '', t_ms: r.t_ms })), null, false);
       const pd = l.rows.find((r) => r.pass_dir)?.pass_dir;
       if (pd === 'fwd' || pd === 'rev') setPassDir(pd);
       setSync(l.sync); setFrozen(l.frozen); setSavePath(l.path);
@@ -253,40 +264,46 @@ function LabelDrive({ driveId }: { driveId: string }) {
     if (syncTimer.current) clearTimeout(syncTimer.current);
     syncTimer.current = setTimeout(() => {
       put(`/v1/label/${driveId}/sync`, { offset_s: s.offset_s, drift_ppm: s.drift_ppm }, passcode)
-        .then((r) => { const rr = r as { sync: Sync; labels_retimed: number }; setSync(rr.sync); setMsg({ kind: 'ok', text: `manual sync saved: offset ${rr.sync.offset_s.toFixed(3)} s (${rr.labels_retimed} saved labels re-timed)` }); })
+        .then((r) => {
+          const rr = r as { sync: Sync; labels_retimed: number };
+          if (syncRef.current && Math.abs(syncRef.current.offset_s - rr.sync.offset_s) < 1e-6) setSync(rr.sync); setMsg({ kind: 'ok', text: `manual sync saved: offset ${rr.sync.offset_s.toFixed(3)} s (${rr.labels_retimed} saved labels re-timed)` });
+        })
         .catch((e) => setMsg({ kind: 'bad', text: `sync not saved: ${e instanceof Error ? e.message : e}` }));
     }, 600);
   };
 
   const nudge = (d: number) => {
-    if (!sync) { setMsg({ kind: 'warn', text: 'no sync yet: run make sync, or pause on the taps, click the tap spike on the trace and press t' }); return; }
-    saveSync({ ...sync, offset_s: round(sync.offset_s + d, 4), method: 'manual', peak_ratio: null });
+    const cur = syncRef.current;
+    if (!cur) { setMsg({ kind: 'warn', text: 'no sync yet: run make sync, or pause on the taps, click the tap spike on the trace and press t' }); return; }
+    saveSync({ ...cur, offset_s: round(cur.offset_s + d, 4), method: 'manual', peak_ratio: null });
   };
   const align = () => {
-    if (cursor == null || !videoUrl) { setMsg({ kind: 'warn', text: 'align: load the video, pause on the taps, click the tap spike on the trace, then press t' }); return; }
-    const drift = sync?.drift_ppm ?? 0;
-    saveSync({ offset_s: alignOffset(cursor, tVideo, drift), drift_ppm: drift, method: 'manual', peak_ratio: null });
+    const picked = cursorRef.current;
+    if (picked == null || !video.current) { setMsg({ kind: 'warn', text: 'align: load the video, pause on the taps, click the tap spike on the trace, then press t' }); return; }
+    const drift = syncRef.current?.drift_ppm ?? 0;
+    saveSync({ offset_s: alignOffset(picked, video.current.currentTime, drift), drift_ppm: drift, method: 'manual', peak_ratio: null });
     setCursor(null);
   };
 
   const addLabel = (cls: LabelClass) => {
-    if (!videoUrl) { setMsg({ kind: 'warn', text: 'open the dashcam video first: labels are placed at the video time' }); return; }
-    const row: LabelRow = { t_video_s: round(tVideo, 3), class: cls, rating: '', catalog_id: catalogId.trim(), labeller, note: '' };
-    const next = sortRows([...rows, row]);
-    setRows(next); setLastIdx(next.indexOf(row)); setDirty(true);
+    if (!video.current) { setMsg({ kind: 'warn', text: 'open the dashcam video first: labels are placed at the video time' }); return; }
+    const t = video.current?.currentTime ?? tVideo;
+    const row: LabelRow = { t_video_s: round(t, 3), class: cls, rating: '', catalog_id: catalogId.trim(), labeller, note: '' };
+    const next = sortRows([...rowsRef.current, row]);
+    commitRows(next, next.indexOf(row));
   };
-  const updateRow = (i: number, patch: Partial<LabelRow>) => { setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r))); setDirty(true); };
+  const updateRow = (i: number, patch: Partial<LabelRow>) => commitRows(rowsRef.current.map((r, j) => (j === i ? { ...r, ...patch } : r)), lastRef.current);
   const deleteRow = (i: number) => {
-    setRows(rows.filter((_, j) => j !== i)); setDirty(true);
-    setLastIdx(lastIdx == null || lastIdx === i ? null : lastIdx > i ? lastIdx - 1 : lastIdx);
+    const last = lastRef.current;
+    commitRows(rowsRef.current.filter((_, j) => j !== i), last == null || last === i ? null : last > i ? last - 1 : last);
   };
 
   const save = async () => {
     setMsg(null);
     if (!passDir) { setMsg({ kind: 'warn', text: 'pick the pass direction (fwd/rev) first' }); return; }
     try {
-      const r = await put(`/v1/label/${driveId}/labels`, { pass_dir: passDir, rows: rows.map(({ t_ms: _t, ...x }) => x) }, passcode) as LabelsResp;
-      setRows(r.rows.map((x) => ({ t_video_s: Number(x.t_video_s), class: x.class, rating: (x.rating || '') as LabelRow['rating'], catalog_id: x.catalog_id || '', labeller: x.labeller || '', note: x.note || '', t_ms: x.t_ms })));
+      const r = await put(`/v1/label/${driveId}/labels`, { pass_dir: passDir, rows: rowsRef.current.map(({ t_ms: _t, ...x }) => x) }, passcode) as LabelsResp;
+      commitRows(r.rows.map((x) => ({ t_video_s: Number(x.t_video_s), class: x.class, rating: (x.rating || '') as LabelRow['rating'], catalog_id: x.catalog_id || '', labeller: x.labeller || '', note: x.note || '', t_ms: x.t_ms })), null, false);
       setDirty(false); setSavePath(r.path);
       setMsg(r.warning ? { kind: 'warn', text: `saved to ${r.written}, but: ${r.warning}` } : { kind: 'ok', text: `saved ${r.rows.length} labels to ${r.written}` });
     } catch (e) { setMsg({ kind: 'bad', text: `not saved: ${e instanceof Error ? e.message : e}` }); }
@@ -301,7 +318,8 @@ function LabelDrive({ driveId }: { driveId: string }) {
       if (k in CLASS_KEYS) { e.preventDefault(); addLabel(CLASS_KEYS[k]); return; }
       if (k === '1' || k === '2' || k === '3') {
         e.preventDefault();
-        if (lastIdx != null && rows[lastIdx]) updateRow(lastIdx, { rating: k });
+        const li = lastRef.current;
+        if (li != null && rowsRef.current[li]) updateRow(li, { rating: k });
         return;
       }
       if (k === ' ') {
@@ -315,7 +333,7 @@ function LabelDrive({ driveId }: { driveId: string }) {
         if (v) { v.pause(); seekVideo(v.currentTime + (k === 'ArrowLeft' ? -0.1 : 0.1)); }
         return;
       }
-      if (k === 'Backspace' || k === 'Delete') { e.preventDefault(); if (lastIdx != null) deleteRow(lastIdx); return; }
+      if (k === 'Backspace' || k === 'Delete') { e.preventDefault(); if (lastRef.current != null) deleteRow(lastRef.current); return; }
       if (k === '[' || k === ']') { e.preventDefault(); nudge(k === '[' ? -0.1 : 0.1); return; }
       if (k === 't') { e.preventDefault(); align(); }
     };
@@ -417,7 +435,7 @@ function LabelDrive({ driveId }: { driveId: string }) {
         <tbody>
           {sorted.map(({ r, i }) => (
             <tr key={`${r.t_video_s}-${i}`} class={i === lastIdx ? 'sel' : ''}>
-              <td><button type="button" class="lbl-t" disabled={!videoUrl} onClick={() => { seekVideo(r.t_video_s); setLastIdx(i); }}>{fmtT(r.t_video_s)}</button></td>
+              <td><button type="button" class="lbl-t" disabled={!videoUrl} onClick={() => { seekVideo(r.t_video_s); lastRef.current = i; setLastIdx(i); }}>{fmtT(r.t_video_s)}</button></td>
               <td class="mono">{sync ? fmtT(videoToDrive(r.t_video_s, sync)) : '—'}</td>
               <td><select value={r.class} onChange={(e) => updateRow(i, { class: (e.target as HTMLSelectElement).value as LabelClass })}>
                 {Object.values(CLASS_KEYS).map((c) => <option value={c}>{c}</option>)}</select></td>
