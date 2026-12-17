@@ -177,3 +177,28 @@ passenger-pad labels; a test checks the payloads. The video never reaches the AP
   freeze (in `$SBA_DATA_DIR/labels/<id>/`) are copied in when the target has none. `tests/unit/test_freeze_fixture.py`
   checks every committed `data/drives/*/chunk-*.json.gz` against the polygon (and fails if chunks are committed
   without one).
+
+## 13. Dev/test split (`data/split.json`) and `make tune` **ADDED**
+```json
+{"dev": ["<drive_id>", "..."], "test": ["<drive_id>", "..."], "written_at": "2026-12-18T06:55:00+05:30",
+ "note": "D1 = first 2 laps each way"}
+```
+- **The owner writes it by hand; no tool writes it.** The dated LEARNINGS line written before the first lap (SPEC
+  §13.1) stays the record of the split; this file is its machine-readable copy. `data/split.example.json` is the empty
+  template. Loader: `sba/eval/split.py` (refuses a missing file, non-list fields, a drive listed twice, a drive in both
+  lists).
+- `make tune [GRID=grid.json] [OUT=report.json]` (`tools/tune.py`) opens only the `dev` drives, by id (it never lists
+  the drives directory, so a test lap is never read): `data/drives/<id>/` (§9), else the local raw store with labels in
+  `$SBA_DATA_DIR/labels/<id>/`. It refuses a SIMULATED/non-real drive, a `--drive` that is in `test` or not in the split,
+  and a dev drive with no timed labels; it skips `mount_moved` and < 25 Hz drives as `make prove` does.
+- Grid: `{"section.key": [numbers]}`; each key must exist in the params. Default `events.k_sigma` {3.0, 3.5, 4.0, 5.0} ×
+  `events.T_min_mps2` {1.0, 1.2, 1.5} × `masks.brake_hf_min_frac` {0.0 = braking rule off, 0.15, 0.30}. The params in
+  use are always one row (`*`). Each row runs `detect_drive` on a deep copy; scored with §9's rule at ±1.0 s (breaker
+  precision, recall, k/n, Wilson 95%, F1, matches on other/rumble/seen_not_crossed). Sort: precision ≥ 0.75 (SPEC
+  §13.5) first by recall, then the rest by F1.
+- Severity (params in use): per matched breaker pass, `q` and grade from `sba/core/severity/table.py` vs the labels'
+  spoken `rating`, as a 3 × 3 count table, plus a **suggested** (c2, c3) cut pair from an exhaustive search over the
+  observed q (expressed as `severity.J_star` = c2, `grade2_mult` 1.0, `grade3_mult` = c3/c2).
+- Output: stdout only, every block labelled "DEV DRIVES ONLY — tuning, not a reported number". `--out FILE` also writes
+  the JSON report there. It never writes params: the owner copies the chosen values into a tuned file and runs
+  `make freeze-params PARAMS=tuned.json`.
