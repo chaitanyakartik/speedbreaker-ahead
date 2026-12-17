@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { CSSProperties } from 'preact';
 import { controlsLocked, setStatus, useStatus } from '../lib/status';
-import { chime, loadClips, mutedFor, play, setMutedUntil, stopAll, unlockAudio, voiceLabel } from '../lib/audio';
+import { chime, loadClips, mutedFor, play, resumeAudio, setMutedUntil, stopAll, unlockAudio, voiceLabel } from '../lib/audio';
 import { cachedPack, fmtAge, isSimulated, loadPack, packAgeMs, type Pack } from '../lib/pack';
 import { createWarner, fmtDistance, type Fix, type Screen, type Utterance, type Warner } from '../lib/warner';
 import { finiteOrNull } from '../lib/geo';
@@ -72,6 +72,10 @@ export function WarnScreen({ screen, fill = 'viewport' }: { screen: Screen | nul
 
 type Phase = 'idle' | 'starting' | 'on' | 'nopack';
 
+function nonNeg(v: number | null | undefined): number | null {
+  return v == null || !Number.isFinite(v) || v < 0 ? null : v;
+}
+
 export function Drive() {
   const st = useStatus();
   const [phase, setPhase] = useState<Phase>('idle');
@@ -85,6 +89,7 @@ export function Drive() {
   const holdTimer = useRef<number | null>(null);
   const held = useRef(false);
   const phaseRef = useRef<Phase>('idle');
+  const startGen = useRef(0); // bumped by stop(): a Start still loading after a stop must not switch warnings on
   phaseRef.current = phase;
 
   // re-acquire the wake lock when the page comes back; tick the mute countdown
@@ -108,7 +113,7 @@ export function Drive() {
   function onPosition(p: GeolocationPosition) {
     const c = p.coords;
     const fix: Fix = {
-      lat: c.latitude, lon: c.longitude, speed_mps: finiteOrNull(c.speed), heading_deg: finiteOrNull(c.heading),
+      lat: c.latitude, lon: c.longitude, speed_mps: nonNeg(c.speed), heading_deg: nonNeg(c.heading), // iOS sends -1 for unknown
       acc_m: finiteOrNull(c.accuracy), t_ms: p.timestamp || Date.now(),
     };
     setStatus({ gpsAccM: fix.acc_m, speedKmh: fix.speed_mps == null ? null : fix.speed_mps * 3.6 });
@@ -129,11 +134,14 @@ export function Drive() {
         { enableHighAccuracy: true, maximumAge: 0 });
     } else if (!('geolocation' in navigator)) setNote('This browser has no GPS (geolocation).');
     setPhase('starting');
+    const gen = ++startGen.current;
     void (async () => { // 4. pack + every clip into memory
       const lp = await loadPack();
+      if (gen !== startGen.current) return; // stopped while loading
       if (!lp) { setPhase('nopack'); return; }
       setPack(lp.pack);
       const cl = await loadClips();
+      if (gen !== startGen.current) return;
       warner.current = createWarner(lp.pack, { tClipS: cl.tClipS });
       if (lp.source === 'cache') setNote(`Using the cached pack (${lp.error ?? 'offline'}).`);
       setPhase('on');
@@ -142,6 +150,7 @@ export function Drive() {
   }
 
   function stop() {
+    startGen.current++;
     if (watchId.current != null) navigator.geolocation?.clearWatch(watchId.current);
     watchId.current = null;
     warner.current = null;
@@ -161,6 +170,7 @@ export function Drive() {
     if (corner) holdTimer.current = window.setTimeout(() => { held.current = true; stop(); }, STOP_HOLD_MS);
   }
   function onUp() {
+    resumeAudio(); // a user gesture: re-arm audio if iOS suspended it
     if (holdTimer.current != null) { clearTimeout(holdTimer.current); holdTimer.current = null; }
     if (held.current) return;
     setMutedUntil(Date.now() + MUTE_MS);

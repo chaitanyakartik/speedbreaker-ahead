@@ -155,9 +155,13 @@ function pump(): void {
     finished = true; busy = false; current = null;
     pump();
   };
+  // iOS can suspend the AudioContext (call, Siri, app switch). Playing into a dead context would be silent, so try to
+  // resume it and SPEAK this item instead (third overnight review).
+  const live = !!ctx && ctx.state === 'running';
+  if (ctx && !live) { try { void ctx.resume(); } catch { /* ignore */ } }
   try {
-    if (item.kind === 'clip' && ctx) playBuffer(buffers.get(item.id!)!, done);
-    else if (item.kind === 'chime' && ctx) playChime(done);
+    if (item.kind === 'clip' && live && buffers.has(item.id!)) playBuffer(buffers.get(item.id!)!, done);
+    else if (item.kind === 'chime' && live) playChime(done);
     else if (item.kind === 'speech' || item.kind === 'clip') speak(item.text, done);
     else done();
   } catch { done(); }
@@ -220,4 +224,12 @@ function speak(text: string, done: () => void) {
   window.speechSynthesis.speak(u);
   // onend is unreliable on some browsers: a watchdog from the text length
   setTimeout(fin, 1500 + text.split(/\s+/).length * 500);
+}
+
+/** Re-arm audio after iOS suspended it: call from any user gesture (e.g. the mute tap) and on page show. */
+export function resumeAudio(): void {
+  try { if (ctx && ctx.state !== 'running') void ctx.resume(); } catch { /* ignore */ }
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') resumeAudio(); });
 }

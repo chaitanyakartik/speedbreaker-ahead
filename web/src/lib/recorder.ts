@@ -39,6 +39,8 @@ export interface ChunkJson {
   t1_mono_ms: number;
   imu: ImuCols;
   gps: GpsCols;
+  /** Set on every chunk once the SPEC §3.5 trim has been applied, so a second Finalise never trims again. */
+  privacy_trimmed?: boolean;
 }
 
 export interface ImuSample {
@@ -497,8 +499,8 @@ class Recorder {
   };
   private onPageHide = () => { if (this.active) this.flush(); };
   private onBeforeUnload = (e: BeforeUnloadEvent) => {
-    if (!this.active) return;
-    this.flush();
+    if (!this.active && !this.stopping) return;
+    if (this.active) this.flush();
     e.preventDefault();
     e.returnValue = ''; // "Leave site?" where the browser supports it
   };
@@ -507,7 +509,7 @@ class Recorder {
    * plain <a href> anywhere in the app can never reload the page and orphan the drive.
    */
   private onDocClick = (e: MouseEvent) => {
-    if (!this.active || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if ((!this.active && !this.stopping) || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const a = (e.target as Element | null)?.closest?.('a');
     if (!a || a.hasAttribute('download') || (a.target && a.target !== '_self')) return;
     let url: URL;
@@ -531,8 +533,8 @@ class Recorder {
     this.unsubs.forEach((f) => f()); this.unsubs = [];
     document.removeEventListener('visibilitychange', this.onVis);
     window.removeEventListener('pagehide', this.onPageHide);
-    window.removeEventListener('beforeunload', this.onBeforeUnload);
-    document.removeEventListener('click', this.onDocClick, true);
+    // The leave-page and link guards stay on until the drive is saved (third overnight review): a reload during
+    // "Saving…" used to kill the save half-way.
     document.documentElement.classList.remove('sba-recording');
     const last = buildChunk(drive.drive_id, this.seq, this.t0, Math.max(now, this.t0), this.chunkCols);
     const hasData = last.imu.t_mono_ms.length > 0 || last.gps.t_epoch_ms.length > 0;
@@ -546,6 +548,8 @@ class Recorder {
       this.lastError = `finalise failed: ${String((e as Error)?.message ?? e)}`;
       console.error(e);
     }
+    window.removeEventListener('beforeunload', this.onBeforeUnload);
+    document.removeEventListener('click', this.onDocClick, true);
     setStatus({ recording: false });
     this.stopping = false;
     this.emit();
@@ -620,33 +624,45 @@ export async function finalizeDrive(driveId: string, live?: DriveJson): Promise<
     nullsBefore.push(j.gps.lat.filter((v) => v == null).length);
   }
 
-  // 3. Privacy trim (SPEC §3.5), rewriting only chunks that change (or whose seq must be renumbered).
+  // 3. Privacy trim (SPEC §3.5) and seq renumbering, applied ONCE and written in ONE transaction.
+  // Third overnight review: the old code deleted the chunks in one transaction and rewrote them in a second, so a
+  // failure in between (storage full, tab killed) lost the whole drive; and a second Finalise trimmed another 300 m.
+  // Now: every rewritten chunk is gzipped first, then delete + put happen in a single readwrite transaction (all or
+  // nothing), every chunk carries `privacy_trimmed` once trimmed, and any failure is rethrown, so the drive stays
+  // "interrupted" with its original chunks and Finalise can simply be tried again.
   let trim = { trimmed: 0, total: fixes };
-  try {
-    trim = privacyTrim(gpsCopies, drive.privacy_trim_m);
-    const rewrite: db.ChunkRec[] = [];
+  const parsed = all.map((c) => gunzipChunk(c.gz));
+  const alreadyTrimmed = parsed.some((j) => j.privacy_trimmed === true);
+  const doTrim = drive.privacy_trim_m > 0 && !alreadyTrimmed;
+  const renumber = all.some((c, i) => c.seq !== i);
+  if (doTrim) trim = privacyTrim(gpsCopies, drive.privacy_trim_m);
+  if (doTrim || renumber) {
+    const recs: db.ChunkRec[] = [];
     for (let i = 0; i < all.length; i++) {
-      const trimmedHere = gpsCopies[i].gps.lat.filter((v) => v == null).length !== nullsBefore[i];
-      if (!trimmedHere && all[i].seq === i) continue;
-      const j = gunzipChunk(all[i].gz);
-      j.gps.lat = gpsCopies[i].gps.lat;
-      j.gps.lon = gpsCopies[i].gps.lon;
+      const j = parsed[i];
+      if (doTrim) {
+        j.gps.lat = gpsCopies[i].gps.lat;
+        j.gps.lon = gpsCopies[i].gps.lon;
+        j.privacy_trimmed = true;
+      }
       j.seq = i;
       const gz = await gzipChunk(j);
-      rewrite.push({ drive_id: driveId, seq: i, gz, n_imu: j.imu.t_mono_ms.length, n_gps: j.gps.lat.length });
+      recs.push({ drive_id: driveId, seq: i, gz, n_imu: j.imu.t_mono_ms.length, n_gps: j.gps.lat.length });
     }
-    if (all.some((c, i) => c.seq !== i)) {
-      // Renumbering: remove the old keys first, then write all rewritten chunks.
-      await db.tx(['chunks'], 'readwrite', (t) => { t.objectStore('chunks').delete(db.driveRange(driveId)); });
-      const keep = all.map((c, i) => rewrite.find((r) => r.seq === i) ?? { ...c, seq: i });
-      await db.putChunks(keep);
-      log('renumbered_chunks', { n: all.length });
-    } else if (rewrite.length) {
-      await db.putChunks(rewrite);
+    try {
+      await db.tx(['chunks'], 'readwrite', (t) => {
+        const st = t.objectStore('chunks');
+        st.delete(db.driveRange(driveId));
+        for (const r of recs) st.put(r);
+      });
+    } catch (e) {
+      log('finalise_write_failed', { error: String((e as Error)?.message ?? e) });
+      throw e;
     }
-    if (drive.privacy_trim_m > 0) log('privacy_trim', { trim_m: drive.privacy_trim_m, trimmed: trim.trimmed, total: trim.total });
-  } catch (e) {
-    log('privacy_trim_failed', { error: String((e as Error)?.message ?? e) });
+    if (renumber) log('renumbered_chunks', { n: all.length });
+    if (doTrim) log('privacy_trim', { trim_m: drive.privacy_trim_m, trimmed: trim.trimmed, total: trim.total });
+  } else if (alreadyTrimmed) {
+    log('privacy_trim_skipped', { reason: 'already applied' });
   }
 
   // 4. drive.json

@@ -121,7 +121,7 @@ smoke-aws: ## AWS (owner, read-only): checks -> redacted docs/evidence/smoke-aws
 	$(AWS) $(PY) --extra aws python tools/smoke_aws.py $(if $(FN),--function $(FN),)
 
 outputs-env: ## AWS (owner): stack outputs -> .env.aws (gitignored)
-	$(AWS) $(PY) --extra aws python tools/outputs_to_env.py > .env.aws
+	$(AWS) $(PY) --extra aws python tools/outputs_to_env.py > .env.aws.tmp && mv .env.aws.tmp .env.aws
 
 push-drives: ## AWS (owner): re-upload local drives through the deployed API, in started_at order [ONLY=<id>]
 	$(AWS) $(PY) --extra aws python tools/push_drives.py $(if $(ONLY),--only $(ONLY),)

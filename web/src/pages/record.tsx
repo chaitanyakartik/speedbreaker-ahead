@@ -237,9 +237,9 @@ export function Record() {
       <div class="page record">
         <div class="row" style="justify-content:space-between">
           <h2>Record a drive</h2>
-          <a href="/">Home</a>
+          {rec.stopping ? <span style="color:var(--dim)">Home</span> : <a href="/">Home</a>}
         </div>
-        {rec.stopping && <p class="card">Saving the drive…</p>}
+        {rec.stopping && <p class="card">Saving the drive… don't leave this page.</p>}
         {summary && <Summary rec={summary} onNew={() => { session.summary = null; setSummary(null); }} />}
         {rec.lastError && <p class="err">Storage problem: {rec.lastError}</p>}
         {!summary && !rec.stopping && (

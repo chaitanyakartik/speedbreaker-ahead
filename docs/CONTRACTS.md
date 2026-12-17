@@ -13,7 +13,8 @@ raw/<drive_id>/drive.json               SPEC §14.1 (sba.drive/1)
 raw/<drive_id>/chunk-00000.json.gz      SPEC §14.2 (sba.chunk/1), seq from 0, 5 digits
 raw/<drive_id>/chunk-00001.json.gz      ...
 ```
-**Chunk JSON** (gzip). **ADDED:** the header fields `schema`, `drive_id`, `seq`, `t0_mono_ms`, `t1_mono_ms`.
+**Chunk JSON** (gzip). **ADDED:** the header fields `schema`, `drive_id`, `seq`, `t0_mono_ms`, `t1_mono_ms`. The phone also sets `privacy_trimmed: true` on every chunk once the
+SPEC §3.5 trim has been applied, so it is never applied twice.
 ```json
 {"schema": "sba.chunk/1", "drive_id": "01J...", "seq": 0, "t0_mono_ms": 1234.5, "t1_mono_ms": 61234.5,
  "imu": {"t_mono_ms": [], "ax": [], "ay": [], "az": [],
