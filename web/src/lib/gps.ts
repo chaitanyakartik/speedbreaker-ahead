@@ -39,14 +39,28 @@ export function useGps(): GpsState {
   return gpsState;
 }
 
-/** Speed for the F10 lock when coords.speed is null (iOS can report null): displacement over time. */
-export function computedSpeedMps(prev: GpsFix | null, cur: GpsFix): number | null {
-  if (!prev) return null;
-  if ((prev.acc_m ?? 99) > 30 || (cur.acc_m ?? 99) > 30) return null;
-  const dt = (cur.t_epoch_ms - prev.t_epoch_ms) / 1000;
-  if (dt < 0.5 || dt > 10) return null;
-  return haversineM(prev.lat, prev.lon, cur.lat, cur.lon) / dt;
+/**
+ * Speed for the F10 lock when coords.speed is null (iOS can report null): SPEC §8.3 "displacement over time
+ * (3-fix median)". A step shorter than the fixes' accuracy counts as standing still, so GPS jitter on a parked
+ * phone never reads as moving. `recent` is oldest first; the last 3 steps are used.
+ */
+export function computedSpeedMps(recent: GpsFix[]): number | null {
+  const steps: number[] = [];
+  for (let i = Math.max(1, recent.length - 3); i < recent.length; i++) {
+    const a = recent[i - 1], b = recent[i];
+    if ((a.acc_m ?? 99) > 30 || (b.acc_m ?? 99) > 30) continue;
+    const dt = (b.t_epoch_ms - a.t_epoch_ms) / 1000;
+    if (dt < 0.5 || dt > 10) continue;
+    const d = haversineM(a.lat, a.lon, b.lat, b.lon);
+    steps.push(d <= Math.max(a.acc_m ?? 0, b.acc_m ?? 0) ? 0 : d / dt);
+  }
+  if (!steps.length) return null;
+  steps.sort((x, y) => x - y);
+  const m = steps.length >> 1;
+  return steps.length % 2 ? steps[m] : (steps[m - 1] + steps[m]) / 2;
 }
+
+const recentFixes: GpsFix[] = [];
 
 /** Starts the watch synchronously (call it inside the Start click handler). Idempotent. */
 export function startGps() {
@@ -62,14 +76,15 @@ export function startGps() {
         t_epoch_ms: p.timestamp, t_recv_mono_ms: performance.now(), lat: c.latitude, lon: c.longitude,
         acc_m: Number.isFinite(c.accuracy) ? c.accuracy : null, speed_mps: sp, heading_deg: hd,
       };
-      const prev = gpsState.last;
+      recentFixes.push(fix);
+      if (recentFixes.length > 4) recentFixes.shift();
       gpsState.last = fix;
       gpsState.fixes++;
       gpsState.error = null;
       let speed = sp;
       gpsState.speedSource = sp != null ? 'gps' : null;
       if (speed == null) {
-        speed = computedSpeedMps(prev, fix);
+        speed = computedSpeedMps(recentFixes);
         if (speed != null) gpsState.speedSource = 'computed';
       }
       setStatus({

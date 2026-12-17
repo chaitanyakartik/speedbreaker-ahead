@@ -7,6 +7,7 @@ import { gpsState, useGps } from '../lib/gps';
 import { wakeLockError, wakeLockSupported } from '../lib/wakelock';
 import { platformFromUA, useRecorder } from '../lib/recorder';
 import { fmtBytes } from './drives';
+import { navigate } from '../app';
 
 const fmt = (v: unknown): string => (v == null ? '—' : typeof v === 'number' ? String(Math.round(v * 1000) / 1000) : typeof v === 'object' ? JSON.stringify(v) : String(v));
 const n3 = (v: number | null) => (v == null ? '   null' : v.toFixed(3).padStart(8));
@@ -96,6 +97,11 @@ export function Debug() {
         <h2>Debug</h2>
         <span class="row"><a href="/check">Pre-flight</a><a href="/record">Record</a><a href="/">Home</a></span>
       </div>
+      {rec.active && (
+        <button type="button" class="primary bigbtn" style="width:100%" onClick={() => navigate('/record')} data-testid="back-to-record">
+          Recording: back to Record
+        </button>
+      )}
       <div class="card">
         <dl class="kv">
           {kv.map(([k, v]) => (<><dt>{k}</dt><dd class="mono">{fmt(v)}</dd></>))}

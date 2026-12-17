@@ -353,6 +353,9 @@ class Recorder {
     this.timers.push(setInterval(() => this.clockPair(), CLOCK_PAIR_MS));
     document.addEventListener('visibilitychange', this.onVis);
     window.addEventListener('pagehide', this.onPageHide);
+    window.addEventListener('beforeunload', this.onBeforeUnload);
+    document.addEventListener('click', this.onDocClick, true);
+    document.documentElement.classList.add('sba-recording'); // CSS: no pull-to-refresh while recording
     setStatus({ recording: true, queuedChunks: 0 });
     this.enqueue(() => this.saveMeta());
     this.emit();
@@ -492,6 +495,27 @@ class Recorder {
     }
   };
   private onPageHide = () => { if (this.active) this.flush(); };
+  private onBeforeUnload = (e: BeforeUnloadEvent) => {
+    if (!this.active) return;
+    this.flush();
+    e.preventDefault();
+    e.returnValue = ''; // "Leave site?" where the browser supports it
+  };
+  /**
+   * While recording, every same-origin link navigates in-page (pushState, like app.tsx navigate()), so a tap on a
+   * plain <a href> anywhere in the app can never reload the page and orphan the drive.
+   */
+  private onDocClick = (e: MouseEvent) => {
+    if (!this.active || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = (e.target as Element | null)?.closest?.('a');
+    if (!a || a.hasAttribute('download') || (a.target && a.target !== '_self')) return;
+    let url: URL;
+    try { url = new URL(a.href, location.href); } catch { return; }
+    if (url.origin !== location.origin || !url.pathname.startsWith('/')) return;
+    e.preventDefault();
+    history.pushState(null, '', url.pathname + url.search + url.hash);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
 
   /** Stop: close the last chunk, then finalise (trim, rate, n_chunks) and save drive.json. */
   async stop(): Promise<DriveRec | undefined> {
@@ -506,6 +530,9 @@ class Recorder {
     this.unsubs.forEach((f) => f()); this.unsubs = [];
     document.removeEventListener('visibilitychange', this.onVis);
     window.removeEventListener('pagehide', this.onPageHide);
+    window.removeEventListener('beforeunload', this.onBeforeUnload);
+    document.removeEventListener('click', this.onDocClick, true);
+    document.documentElement.classList.remove('sba-recording');
     const last = buildChunk(drive.drive_id, this.seq, this.t0, Math.max(now, this.t0), this.chunkCols);
     const hasData = last.imu.t_mono_ms.length > 0 || last.gps.t_epoch_ms.length > 0;
     if (hasData || this.seq === 0) this.enqueue(() => this.saveChunk(last));

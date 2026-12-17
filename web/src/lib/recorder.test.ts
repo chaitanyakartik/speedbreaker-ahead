@@ -100,12 +100,20 @@ describe('helpers', () => {
   it('haversine ~111 m per 1e-3 deg latitude', () => {
     expect(haversineM(12.9, 77.6, 12.901, 77.6)).toBeCloseTo(111.2, 0);
   });
-  it('computed speed for the lock when coords.speed is null', () => {
-    const a = { t_epoch_ms: 0, t_recv_mono_ms: 0, lat: 12.9, lon: 77.6, acc_m: 5, speed_mps: null, heading_deg: null };
-    const b = { ...a, t_epoch_ms: 1000, lat: 12.9001 };
-    expect(computedSpeedMps(a, b)!).toBeCloseTo(11.1, 0); // 40 km/h: above the 10 km/h lock
-    expect(computedSpeedMps(null, b)).toBeNull();
-    expect(computedSpeedMps(a, { ...b, acc_m: 80 })).toBeNull();
+  it('computed speed for the lock when coords.speed is null (3-fix median)', () => {
+    const fix = (k: number, lat: number, acc = 5) => ({ t_epoch_ms: k * 1000, t_recv_mono_ms: k * 1000, lat, lon: 77.6, acc_m: acc, speed_mps: null, heading_deg: null });
+    const moving = [0, 1, 2, 3].map((k) => fix(k, 12.9 + k * 1e-4)); // ~11.1 m/s = 40 km/h
+    expect(computedSpeedMps(moving)!).toBeCloseTo(11.1, 0);
+    expect(computedSpeedMps([moving[0]])).toBeNull();
+    expect(computedSpeedMps([fix(0, 12.9, 80), fix(1, 12.9001, 80)])).toBeNull();
+    // Parked phone, GPS jitter of ~4 m per second with ±8 m accuracy: stays at 0, so controls stay unlocked.
+    const jitter = [0, 1, 2, 3].map((k) => fix(k, 12.9 + (k % 2 ? 3.6e-5 : 0), 8));
+    expect(computedSpeedMps(jitter)).toBe(0);
+    // One wild jump among still fixes is outvoted by the median.
+    const spike = [fix(0, 12.9), fix(1, 12.9), fix(2, 12.9003), fix(3, 12.9003)];
+    expect(computedSpeedMps(spike)).toBe(0);
+    // Parking after driving: two still steps outvote the last moving one.
+    expect(computedSpeedMps([moving[2], moving[3], fix(4, moving[3].lat), fix(5, moving[3].lat)])).toBe(0);
   });
   it('platform from UA', () => {
     expect(platformFromUA('Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1')).toBe('ios-safari');

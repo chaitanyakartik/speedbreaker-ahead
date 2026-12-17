@@ -90,3 +90,4 @@ button.start { width: 100%; min-height: 84px; font-size: 26px; border-radius: 16
 .kv dt { color: var(--dim); }
 .kv dd { margin: 0; }
 .rawlist { font-size: 11px; max-height: 50vh; overflow: auto; background: #0b0b0b; border: 1px solid #222; border-radius: 8px; padding: 8px; white-space: pre; }
+html.sba-recording, html.sba-recording body { overscroll-behavior: none; }

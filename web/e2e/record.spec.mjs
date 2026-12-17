@@ -11,10 +11,13 @@
 //   SBA_E2E_HEADED   1 to watch it
 //
 // The motion and GPS here are SYNTHETIC (a ~60 Hz devicemotion pump and a fake position moving ~10 m/s north).
-// The saved zip is labelled nowhere as real data: it is a plumbing test for import-drive + process, not a drive.
+// The app exports every drive as provenance "real" (it cannot know); the script asserts on that untouched download,
+// then saves the copy at SBA_E2E_OUT re-marked per CONTRACTS §1 as "simulated": true, "provenance": "SIMULATED",
+// "source": "synthetic", so it can never enter the real store as a real drive. It is a plumbing test, not a drive.
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname } from 'node:path';
 
 const require = createRequire(import.meta.url);
@@ -27,7 +30,7 @@ function loadPlaywright() {
   throw new Error('playwright not found (expected a global install)');
 }
 const { chromium } = loadPlaywright();
-const { unzipSync, gunzipSync, strFromU8 } = require('fflate');
+const { unzipSync, zipSync, gunzipSync, strFromU8, strToU8 } = require('fflate');
 
 const URL_BASE = process.env.SBA_E2E_URL || 'http://127.0.0.1:8732';
 const SECONDS = Number(process.env.SBA_E2E_SECONDS || 70);
@@ -40,6 +43,21 @@ const M_PER_DEG_LAT = 111_195;
 const fails = [];
 const check = (ok, msg) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${msg}`); if (!ok) fails.push(msg); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const RAW_DIR = mkdtempSync(`${tmpdir()}/sba-e2e-`);
+
+/** Save the download untouched for the asserts, and a SIMULATED-marked copy at `out` for the integrator. */
+async function saveMarked(download, out) {
+  const raw = `${RAW_DIR}/${download.suggestedFilename()}`;
+  await download.saveAs(raw);
+  const files = unzipSync(new Uint8Array(readFileSync(raw)));
+  const d = JSON.parse(strFromU8(files['drive.json']));
+  const marked = { ...d, simulated: true, provenance: 'SIMULATED', source: 'synthetic' };
+  const out2 = {};
+  for (const [n, b] of Object.entries(files)) out2[n] = n === 'drive.json' ? [strToU8(JSON.stringify(marked)), { level: 6 }] : [b, { level: 0 }];
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(out, zipSync(out2));
+  return raw;
+}
 
 const browser = await chromium.launch({ headless: !HEADED });
 const context = await browser.newContext({
@@ -47,6 +65,7 @@ const context = await browser.newContext({
   geolocation: { ...START, accuracy: 5 }, permissions: ['geolocation'], acceptDownloads: true,
 });
 const page = await context.newPage();
+page.on('dialog', (d) => d.accept()); // the "Leave site?" prompt while recording
 page.on('pageerror', (e) => { console.log('PAGE ERROR', e.message); fails.push(`page error: ${e.message}`); });
 page.on('console', (m) => { if (m.type() === 'error') console.log('console.error', m.text()); });
 
@@ -87,6 +106,16 @@ try {
   const peakText = await page.getByTestId('peak').textContent();
   check(/peak \d+\.\d m\/s²/.test(peakText ?? ''), `sync-tap prompt shows a peak (${peakText?.trim()})`);
   await page.getByTestId('sync-done').click();
+
+  // Pill -> /debug -> a plain <a href="/record"> link back: the recording must survive (no page reload).
+  const idBefore = (await page.locator('.record .mono').last().textContent()).trim();
+  await page.locator('.debugpill').click();
+  await page.getByTestId('back-to-record').waitFor();
+  await page.locator('a[href="/record"]').first().click();
+  await page.getByTestId('timer').waitFor();
+  const idAfter = (await page.locator('.record .mono').last().textContent()).trim();
+  const navOk = await page.evaluate(() => performance.getEntriesByType('navigation').length === 1 && location.pathname === '/record');
+  check(idBefore === idAfter && navOk, `recording survives pill -> /debug -> link back (${idAfter})`);
 
   // Drive north ~10 m/s: one fix a second. Chromium's emulation gives no coords.speed, so the app computes it,
   // which also exercises the >10 km/h control lock (pad and Stop must keep working).
@@ -139,12 +168,11 @@ try {
     page.waitForEvent('download', { timeout: 30_000 }),
     page.getByTestId('export').click(),
   ]);
-  mkdirSync(dirname(OUT), { recursive: true });
-  await download.saveAs(OUT);
+  const RAW = await saveMarked(download, OUT);
   check(/^[0-9A-HJKMNP-TV-Z]{26}\.sba\.zip$/.test(download.suggestedFilename()), `download name ${download.suggestedFilename()}`);
 
   // ---------- the zip, per CONTRACTS §2 ----------
-  const files = unzipSync(new Uint8Array(readFileSync(OUT)));
+  const files = unzipSync(new Uint8Array(readFileSync(RAW)));
   const names = Object.keys(files).sort();
   console.log(`  zip: ${names.join(', ')}`);
   check(names.every((n) => n === 'drive.json' || /^chunk-\d{5}\.json\.gz$/.test(n)), 'zip root holds only drive.json and chunk-NNNNN.json.gz (no folders)');
@@ -216,8 +244,8 @@ try {
     await row.getByText('on phone').waitFor({ timeout: 15_000 });
     const [dl2] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), row.getByTestId('export').click()]);
     const out2 = OUT.replace(/\.sba\.zip$/, '') + '-recovered.sba.zip';
-    await dl2.saveAs(out2);
-    const f2 = unzipSync(new Uint8Array(readFileSync(out2)));
+    const raw2 = await saveMarked(dl2, out2);
+    const f2 = unzipSync(new Uint8Array(readFileSync(raw2)));
     const d2 = JSON.parse(strFromU8(f2['drive.json']));
     const c2 = Object.keys(f2).filter((n) => n.startsWith('chunk-')).sort();
     let n2 = 0;
@@ -234,10 +262,11 @@ try {
   try { await page.screenshot({ path: '/tmp/sba-e2e-fail.png', fullPage: true }); console.log('screenshot /tmp/sba-e2e-fail.png'); } catch { /* */ }
 } finally {
   await browser.close();
+  rmSync(RAW_DIR, { recursive: true, force: true });
 }
 
 if (fails.length) {
   console.log(`\n${fails.length} FAILED`);
   process.exit(1);
 }
-console.log(`\nALL PASS. Zip saved to ${OUT}`);
+console.log(`\nALL PASS. SIMULATED-marked zip saved to ${OUT}`);

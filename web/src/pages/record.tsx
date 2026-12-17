@@ -308,7 +308,10 @@ export function Record() {
       {motionDenied && (
         <p class="banner bad">Motion access is off for this site. Close the tab, reopen the link and allow. Or record with Sensor Logger instead.</p>
       )}
-      {!motionDenied && noMotion && (
+      {!motionDenied && noMotion && permission === null && motionNeedsPermission() && (
+        <p class="banner warn">Waiting for motion permission… tap Allow.</p>
+      )}
+      {!motionDenied && noMotion && !(permission === null && motionNeedsPermission()) && (
         <p class="banner bad" data-testid="no-motion">No motion data is arriving. Stop, reload the page and tap Start again, or use Sensor Logger.</p>
       )}
       {showGap && (
