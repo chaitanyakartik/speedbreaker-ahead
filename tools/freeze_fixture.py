@@ -11,7 +11,9 @@ and `heading_deg` set to null. The fix's time and accuracy stay, the IMU is unto
 holes are honoured.
 
 Refuses: a missing polygon, a SIMULATED (or non-`real`) drive, and a crop that keeps no fix at all (a wrong or
-swapped polygon). Never touches an existing `labels.csv` or `sync.json` in the target folder.
+swapped polygon). Never touches an existing `labels.csv` or `sync.json` in the target folder; if the target has none
+but `$SBA_DATA_DIR/labels/<id>/` does (labelled or synced before the freeze), they are copied in, since from now on
+the tools and the label page read them beside the frozen drive.
 
 Paths are injectable for tests: `--polygon` / `SBA_ROUTE_POLYGON`, `--out-dir` / `SBA_PROVE_DRIVES_DIR`,
 `SBA_DATA_DIR`.
@@ -130,7 +132,8 @@ def gz(obj) -> bytes:
     return gzip.compress(json.dumps(obj, separators=(",", ":")).encode(), mtime=0)
 
 
-def freeze_fixture(drive_id: str, storage, polygon: Path, out_dir: Path, force: bool = False) -> dict:
+def freeze_fixture(drive_id: str, storage, polygon: Path, out_dir: Path, force: bool = False,
+                   local_labels: Path | None = None) -> dict:
     rings = load_polygon(polygon)
     if not storage.exists(f"raw/{drive_id}/drive.json"):
         raise FixtureError(f"drive {drive_id} is not in the local store ({storage.root}/raw-store/raw/{drive_id}/); "
@@ -169,7 +172,14 @@ def freeze_fixture(drive_id: str, storage, polygon: Path, out_dir: Path, force: 
     for name, c in chunks_out:
         (target / name).write_bytes(gz(c))
     (target / "drive.json").write_text(json.dumps(drive_out, indent=2) + "\n")
-    return {"drive_id": drive_id, "dir": str(target), "n_chunks": len(chunks_out), "fixes_kept": kept,
+    copied = []
+    if local_labels is not None:
+        for name in ("labels.csv", "sync.json"):
+            src = Path(local_labels) / name
+            if src.is_file() and not (target / name).exists():
+                (target / name).write_bytes(src.read_bytes())
+                copied.append(name)
+    return {"copied_from_local": copied, "drive_id": drive_id, "dir": str(target), "n_chunks": len(chunks_out), "fixes_kept": kept,
             "fixes_nulled": nulled, "has_labels": (target / "labels.csv").exists(),
             "has_sync": (target / "sync.json").exists()}
 
@@ -187,12 +197,15 @@ def main(argv: list[str] | None = None) -> int:
     polygon = Path(a.polygon) if a.polygon else route_polygon_path()
     out_dir = Path(a.out_dir) if a.out_dir else fixtures_dir()
     try:
-        r = freeze_fixture(a.drive_id, FsStorage(data_dir()), polygon, out_dir, a.force)
+        r = freeze_fixture(a.drive_id, FsStorage(data_dir()), polygon, out_dir, a.force,
+                           local_labels=data_dir() / "labels" / a.drive_id)
     except FixtureError as e:
         print(f"freeze-fixture refused: {e}", file=sys.stderr)
         return 1
     print(f"{r['drive_id']}: frozen into {r['dir']}: {r['n_chunks']} chunks; GPS fixes kept {r['fixes_kept']}, "
           f"nulled outside the route polygon {r['fixes_nulled']}")
+    if r["copied_from_local"]:
+        print(f"copied {', '.join(r['copied_from_local'])} from $SBA_DATA_DIR/labels/{r['drive_id']}/ (made before the freeze)")
     print(f"next: make sync DRIVE={r['drive_id']} VIDEO=<dashcam file>   then   make label DRIVE={r['drive_id']}")
     return 0
 

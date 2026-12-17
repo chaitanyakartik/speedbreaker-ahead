@@ -120,6 +120,18 @@ def test_refreeze_needs_force_and_keeps_labels(tmp_path):
     assert (out / DID / "labels.csv").read_text() == "drive_id\n"
 
 
+def test_copies_labels_made_before_the_freeze(tmp_path):
+    st = FsStorage(tmp_path / "store")
+    put_drive(st)
+    poly = poly_file(tmp_path, box(LON0 - 1, LAT0 - 1, LON0 + 1, LAT0 + 1))
+    local = tmp_path / "store" / "labels" / DID
+    local.mkdir(parents=True)
+    (local / "sync.json").write_text('{"offset_s": -3.0}')
+    r = ff.freeze_fixture(DID, st, poly, tmp_path / "drives", local_labels=local)
+    assert r["copied_from_local"] == ["sync.json"]
+    assert (tmp_path / "drives" / DID / "sync.json").read_text() == '{"offset_s": -3.0}'
+
+
 def test_polygon_shapes(tmp_path):
     p = tmp_path / "two.geojson"
     p.write_text(json.dumps({"type": "FeatureCollection", "features": [
