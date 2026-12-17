@@ -10,3 +10,4 @@ dist/
 .DS_Store
 data/raw/
 *.pem
+docs/_draft-*.md

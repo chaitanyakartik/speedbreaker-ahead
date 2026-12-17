@@ -11,11 +11,11 @@ and runnable locally** by then, so the first drive captures usable data and the 
    if the session is reclaimed.
 
 ## Scope tonight (in this order, finishing each before the next)
-1. **Skeleton.** The repo structure from STACK-LOCAL §1, Makefile, `.env.example`, `.gitignore`, a gitleaks config, and the
-   README skeleton in the order from SPEC.
+1. **Skeleton.** The repo structure from STACK-LOCAL §2, Makefile, `.env.example`, `.gitignore`, a gitleaks config, and the
+   README skeleton in the order from STACK-LOCAL §1 ("Our own bar").
 2. **Phone recorder (PWA).**
    - DeviceMotion + Geolocation capture, with the iOS permission tap and a wake lock.
-   - A visible sample-rate readout (`event.interval`).
+   - A visible sample-rate readout (`event.interval`), and the debug overlay (`/debug` + corner pill, STACK-LOCAL §3.1).
    - Export a trip file in the documented raw-trip schema.
    - Also an importer for Sensor Logger CSV/JSON exports, the backup path.
 3. **Detector (Python package).** Tier 1 only:
@@ -31,15 +31,17 @@ and runnable locally** by then, so the first drive captures usable data and the 
    - detect
    - store hazards
    - the Tier-1 merge (pass count + time decay)
-   - "hazards ahead" for a position + heading
+   - the pack endpoint (`GET /v1/hazards` + the published pack); the ahead test runs on the phone (`ahead.ts`)
 5. **Warning view (minimal Tier 1).** It must work offline from a cached hazard list:
    - a map (MapLibre + OSM tiles) with breakers coloured by severity
-   - an approach warning using placeholder voice (browser speech synthesis is fine tonight; Polly clips come later, on AWS)
-6. **`make prove`.** One command, no network, no AWS. It runs the detector on committed fixtures and prints
-   precision/recall against their labels. Tonight the fixtures are synthetic and labelled as such. The real labelled route
-   replaces them Friday.
+   - an approach warning using placeholder voice tonight (browser speech synthesis is fine); the English clips are
+     rendered from the laptop with `make clips-polly` on Friday
+6. **`make prove-sim`.** One command, no network, no AWS; runs the detector on synthetic fixtures and prints
+   precision/recall labelled SIMULATED into `results/prove-sim/`. `make prove` exists but refuses any drive with
+   `simulated: true`; with no real labelled drive it prints "no labelled real test drives yet", writes nothing and exits 0. Never write `results/prove/` or
+   `data/expected.json` from synthetic data; Friday's labelled laps create them.
 7. **If all of that is green:** the AWS CDK app in `infra/` per AWS-MIGRATION Tier 1, **`cdk synth` only. Never deploy.**
-   Then start Tier 1b's warning screen (ring, big advised speed, beeps).
+   Then stop at `cdk synth`; Tier 1b waits for Gate 1.
 
 ## How to go fast
 Fan out by component in parallel: recorder PWA, detector, API/store/merge, warning view, eval/prove, infra.
