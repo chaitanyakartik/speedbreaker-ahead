@@ -9,7 +9,7 @@ import { listDrives, type DriveRec } from '../lib/idb';
 import { motionNeedsPermission, motionSupported, peakAbsA, requestMotionPermission, useMotion, type MotionPermission } from '../lib/sensors';
 import { gpsErrorText, gpsSupported, startGps, stopGps, useGps } from '../lib/gps';
 import { NO_WAKELOCK_FIX, releaseWakeLock, requestWakeLock } from '../lib/wakelock';
-import { ExportPanel, fmtBytes, fmtDur } from './drives';
+import { ExportPanel, UploadPanel, fmtBytes, fmtDur } from './drives';
 
 const PREFS_KEY = 'sba.record.prefs.v1';
 interface Prefs { vehicle: VehicleClass; mount: Mount; startOnRoute: boolean }
@@ -132,7 +132,7 @@ function Summary({ rec, onNew }: { rec: DriveRec; onNew: () => void }) {
       {s && s.samples === 0 && <p class="err">No motion samples were recorded. Use Sensor Logger for the next drive.</p>}
       <div class="mono dim small" style="word-break:break-all">{rec.drive_id}</div>
       <ExportPanel driveId={rec.drive_id} disabled={locked} />
-      <button type="button" class="bigbtn" disabled title="Upload arrives with the AWS backend">Upload (after AWS)</button>
+      <UploadPanel driveId={rec.drive_id} disabled={locked} showState />
       <div class="row" style="margin-top:12px">
         <button type="button" disabled={locked} onClick={onNew}>New recording</button>
         <a href="/drives">My drives</a>

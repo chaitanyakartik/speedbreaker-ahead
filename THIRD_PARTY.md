@@ -38,3 +38,11 @@ STACK-LOCAL §13).
 
 ## Standards, methods and statistics
 - IRC:99-2018 Tables 3.1 and 3.2: cited as the basis of the comfort line J* = 3.0 m/s² (SPEC §11.3). Not redistributed.
+
+## Sounds (made by us)
+- `web/public/audio/beep.wav` (880 Hz, 80 ms), `tick.wav` (440 Hz, soft) and `chime.wav` (two-note chime): synthesised
+  by us with `tools/gen_audio.py` (numpy + the Python standard library `wave` module). No third-party audio. Regenerating
+  them reproduces the committed bytes (`tests/unit/test_gen_audio.py`).
+- Fallback voice pack (only if Polly is blocked): `tools/clips_local.py` renders the clips on the owner's Mac with the
+  macOS `say` voice and `afconvert`; the manifest says `"engine": "macos-say"` and the app labels it "local voice". Not
+  for the video (SPEC §7.6).
