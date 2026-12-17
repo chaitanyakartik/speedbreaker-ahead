@@ -40,3 +40,11 @@ Every decision the docs did not cover is a dated line in `docs/LEARNINGS.md`. Th
     reconciliation).
 
   Each fix has a regression test and a LEARNINGS line.
+- **Third review and soak test:** a third read-only review and a 13-minute browser soak of the real recorder code found
+  four more problems:
+  - rebuild ignoring new params;
+  - Finalise data loss;
+  - silent audio after an iOS suspend;
+  - held positions in the privacy zones.
+
+  All four are fixed, with regression tests.

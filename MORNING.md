@@ -56,6 +56,20 @@ Browser checks: `web/e2e/record.spec.mjs` (record → export), `upload.spec.mjs`
 7. **ffmpeg now pads audio that starts late,** so offsets follow the video clock.
 8. **A failed run now stores the error as text,** so the phone no longer shows "[object Object]".
 
+**A third review, and a browser soak test of the real recorder code, found more:**
+9. **`make rebuild` ignored new params.** It kept the detections from the last `make process`, so after
+   `freeze-params` the map wouldn't follow. It now re-detects any drive made with other params, lists drives that
+   aren't processed yet, and refuses (instead of publishing an empty pack) when nothing is processed.
+10. **Finalise on the phone could lose a whole drive** if a write failed between two IndexedDB transactions. It is now
+    one transaction. The privacy trim is applied once only, and the leave-page guard stays on while "Saving…".
+11. **The warner could go silent** if iOS suspended audio. It now speaks instead and re-arms audio on the mute tap.
+    A Stop during "Loading…" now sticks.
+12. **In the 300 m privacy zones the detector held position and speed** from the nearest kept fix. In the soak,
+    parked sync taps became detections 160 m off. Now speed comes from every fix and position is null there.
+- **Browser proof, end to end** (`web/e2e/pulse.spec.mjs`): bumps injected into the real recorder in Chromium came out
+  of `make process` as `breaker` detections, 0.3 m from the true position. 3/3 in a 3-minute run; 11/11 outside the
+  privacy zones in a 13-minute soak (14 chunks, ~4 MB zip, Stop → zip saved in about 1.5 s).
+
 **Five deploy blockers found with moto, fixed before any deploy:**
 - Step Functions lost `drive_id` between Lambda steps.
 - ApiRole was missing permissions.
