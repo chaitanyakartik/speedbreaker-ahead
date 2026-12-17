@@ -1,5 +1,8 @@
 # Morning brief: overnight build (Thu Dec 17 → Fri Dec 18)
 
+> Your mid-night message "Important things" arrived with no text after it, so nothing from it was acted on. Tell me
+> what it was and I'll pick it up.
+
 Branch **`overnight-1`** (pushed). The whole Tier 1 local chain runs on the laptop: record → export → import → detect → merge → pack
 → map and voice warning. Nothing has run on a real phone or a real drive yet; those checks are listed below. **No AWS
 calls were made** (`cdk synth` only). Every number produced tonight came from SIMULATED data, and every SIMULATED output
@@ -17,9 +20,9 @@ is labelled.
 | 6 | `make prove-sim` (SIMULATED, writes `results/prove-sim/`, gitignored) and `make prove` (refuses simulated drives; prints `no labelled real test drives yet`, writes nothing, exits 0) | done | `sba/eval/` |
 | 7 | CDK: three stacks (`SbaStateful`, `SbaCompute`, `SbaWeb`); **`cdk synth` only, never deployed**; a test checks the state-machine chain equals `STEPS` | done | `infra/`, `make bundle`, `make synth-cdk` |
 
-Checked on a **fresh clone** of `overnight-1`: `make setup`, `make test` (127 Python passed and 1 skipped, which is the CDK
-chain test that runs after `make synth-cdk`, where it passes; 92 web tests passed), `make prove-sim`, `make prove` (exit 0),
-`make synth-cdk`. `gitleaks` is clean over the tree and the full history.
+Checked on a **fresh clone** of `overnight-1` at the end of the second session: `make setup`; `make test` (319 Python
+passed, 1 skipped, which is the CDK chain test that `make synth-cdk` enables, where it passes; 115 web tests); `make prove`
+(exit 0, writes nothing); `make synth-cdk`. `gitleaks` is clean over the tree and the full history.
 
 **End-to-end runs tonight:**
 - Headless Chromium recorded 70 s of injected motion + GPS → Export drive → `make import-drive` → `make process`:
@@ -109,7 +112,7 @@ git fetch && git checkout overnight-1
 make setup
 cp .env.example .env
 #   SBA_PORT_API=8731  SBA_PORT_WEB=8732  SBA_NGROK_DOMAIN=<your-free-dev-domain>.ngrok-free.app
-#   SBA_WRITE_PASSCODE=<any string>  (needed only by the upload API; Friday's drives travel by Export)
+#   SBA_WRITE_PASSCODE=<any string>  (needed by Upload and by Save on the /label page; Friday's drives travel by Export)
 make test                 # optional, ~20 s
 make preview              # terminal 1: builds the PWA, serves it and runs the API; /v1, /packs and /voice are proxied
 make tunnel               # terminal 2: ngrok http --url=$SBA_NGROK_DOMAIN 8732
@@ -208,6 +211,8 @@ make tunnel               # terminal 2: ngrok http --url=$SBA_NGROK_DOMAIN 8732
   - real GPS speed and heading;
   - the advised-speed digits measure ~23% of the viewport height against the ≥ 30% rule.
 - **Bundle:** the web bundle is ~1.1 MB in one file (no code splitting).
+- **Not built on purpose:** the `make prove` pre-push hook (SPEC §13.6). A hook that fails on your Mac at 06:00 costs
+  more than it buys; add it once `data/expected.json` exists.
 - **CDK deviation:** the OAC grant allows any CloudFront distribution in the account (AWS-MIGRATION §4 updated).
 - **Your decisions:**
   - the push to `overnight-1`: the session was provisioned for `claude/overnight-build-hs7ah1`, but `overnight-1` is

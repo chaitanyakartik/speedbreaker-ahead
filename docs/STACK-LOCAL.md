@@ -383,7 +383,7 @@ when back on a network. The tunnel matters only for loading the app and uploadin
 
 | option | stable? | how | verdict |
 |---|---|---|---|
-| **ngrok assigned dev domain** (the free plan gives one automatically assigned domain) | yes | `ngrok http --url=$SBA_NGROK_DOMAIN $SBA_PORT_WEB` | **Primary.** The free plan shows a browser warning page on first HTML load (tap once; the cookie lasts 7 days). Every `fetch` sends `ngrok-skip-browser-warning: 1`. One agent per free account. The free tier has monthly transfer and request quotas (about 1 GB; UNVERIFIED), so only the bundled app crosses it (below). |
+| **ngrok assigned dev domain** (the free plan gives one automatically assigned domain) | yes | `ngrok http --url=$SBA_NGROK_DOMAIN $SBA_PORT_WEB` | **Primary.** The free plan shows a browser warning page on first HTML load (tap once; the cookie lasts 7 days). Every `fetch` to the app's own origin sends `ngrok-skip-browser-warning: 1` (not a chunk PUT to S3: the extra header would need S3 CORS to allow it). One agent per free account. The free tier has monthly transfer and request quotas (about 1 GB; UNVERIFIED), so only the bundled app crosses it (below). |
 | mkcert + LAN IP | yes, on one Wi-Fi | install mkcert; install and fully trust its root CA on the phone | Backup, home Wi-Fi only. |
 | cloudflared quick tunnel | **no** (new random URL each run) | `cloudflared tunnel --url …` | Desk tests only, never for drives. |
 | CloudFront (AWS) | yes, permanent | AWS-MIGRATION.md step M1 | Replaces the tunnel once AWS hosting is live. |
@@ -436,6 +436,9 @@ Errors are `{"error": {"code": "…", "message": "…"}}`. 🔒 = needs `x-sba-p
 | `POST /v1/admin/reset-demo` 🔒 (Tier 1b) | `{}` | `{"restored":"seed-v1"}`. **Local only.** On AWS, `make reset-demo` runs on the laptop with the owner's profile, so the `api` role needs no delete rights |
 
 Packs, clips and replay bundles are **static files**, not API routes, so the phone caches them like any asset.
+
+**Overnight additions:** the blind label routes `GET /v1/label/drives`, `GET /v1/label/{id}/trace`,
+`GET|PUT /v1/label/{id}/labels` (PUT 🔒) and the local static `/packs/*`, `/voice/*`; see `docs/CONTRACTS.md`.
 
 ---
 

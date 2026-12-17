@@ -554,7 +554,8 @@ For each hazard in the pack, with d = distance and Δ = bearing from the car to 
 silent; the shared vector follows the rule as written and names the conflict.
 
 Course comes from GPS. Below 5 km/h the last good course is kept. The opposite carriageway therefore stays silent (the
-direction proof at 1:25). Each band fires once per hazard, debounced by hazard ID. Test vectors: opposite carriageway,
+direction proof at 1:25). Each band fires once per hazard, debounced by hazard ID. (Overnight, owner to decide: the warner re-arms a hazard once it is 400 m away or 30 m
+behind, so a second lap of the same loop warns again.) Test vectors: opposite carriageway,
 a parallel service lane 20 m away, heading wrap 359°/1°, stationary car, reversing.
 
 ### 7.4 Trust and the warning [Tier 1 with the §10.8 score; the P thresholds are Tier 2]
@@ -647,6 +648,9 @@ median |accelerationIncludingGravity| near 1.0 means g, near 9.8 means m/s²; an
 The web app logs a `(Date.now(), performance.now())` pair every 10 s. Fit `t_epoch = t_mono + offset (+ drift·t_mono)` by
 least squares. Drift over 50 ppm logs a warning (the clock jumped). A GPS fix is placed at `position.timestamp`, mapped
 to the monotonic clock; the receipt time is not used.
+**Overnight deviation:** the fit is piecewise. iOS can stop `performance.now()` while the page is suspended, so the pairs
+are split wherever `Date.now() − performance.now()` jumps by more than 200 ms, and each piece is fitted on its own; the
+recorder also logs a pair on every hide and show (`sba/core/detect/clocks.py`; LEARNINGS).
 
 ### 8.3 Resampling
 | parameter | value | tag |
@@ -669,7 +673,9 @@ difference over ±1 s, smoothed over 1 s. Samples more than 3 s from an accepted
 - **Gravity direction, Tier 1 (rigid mount):** one fixed direction per drive: the normalised median of
   `accelerationIncludingGravity` over samples with |dv/dt| < 0.5 m/s² and yaw rate < 5 °/s. Up = `accel_sign · ĝ`. If
   the 10 s median direction ever strays more than 10° from it, the drive is flagged `mount_moved` and is left out of
-  every reported number (the fix is a firmer mount, or F25 in Tier 2).
+  every reported number (the fix is a firmer mount, or F25 in Tier 2). (Overnight, owner to decide: the code also drops a drive to level 0 when
+  the still samples spread > 10° or total < 10 s; and `mount_moved` drives still create passes and trust, though
+  `make prove` skips them.)
 - **Gravity direction, Tier 2 (F25, orientation correction):** 4th-order Butterworth low-pass at **0.3 Hz** (DEFAULT),
   zero-phase, computed only from samples with |dv/dt| < 0.5 m/s² and yaw rate < 5 °/s, interpolated across the rest.
 - **Vertical acceleration:** `a_v = a · û − |g|`, with |g| the drive's median norm.
@@ -820,7 +826,8 @@ A pass is recorded when a drive's processed track goes by a hazard and:
 - **proximity:** Tier 1: the raw track's closest approach to the hazard is ≤ 12 m, and the crossing time is the time of
   closest approach. Tier 2: the snapped chainage crosses the hazard's chainage on the same way, and the raw track is
   ≤ 12 m to the side;
-- **continuity:** no segment break and `gps_ok` within ±3 s of the crossing;
+- **continuity:** no segment break and `gps_ok` within ±3 s of the crossing; (overnight, owner to decide: the code requires
+  accuracy ≤ 30 m on every fix within ±3 s, which is stricter)
 - **quality:** `orient_ok` and detector level ≥ 1.
 
 Key: `(hazard_id, drive_id, crossing_seq)`, where `crossing_seq` numbers repeat crossings within one drive. **Every pass
@@ -1160,6 +1167,11 @@ Extract the video's audio, band-pass 100-2,000 Hz, take the envelope at 50 Hz, c
 acceleration norm within ±5 s of the expected offset. Accept if the peak is ≥ 3× the next-best peak ≥ 0.3 s away. The end
 taps give drift: over 100 ms across the drive → linear correction. Fallback: a ±0.1 s nudge slider in Replay; the manual
 offset is stored in the drive's `sync.json`.
+**Overnight deviations (untuned DEFAULTs; LEARNINGS, CONTRACTS sync section):** each accelerometer axis is band-passed
+before the norm; the tap search starts 0.25 s after the marker (the marker is the Yes/Stop touch); up to 4 double-tap
+candidates are tried, earliest accepted wins; the double tap's own echo is not counted as the "next-best peak" (a
+clean double tap otherwise scores about 2 and the 3× rule refuses every one); the drive time axis is wall time through
+the piecewise clock (§8.2), so labels survive a page suspension; the manual nudge lives in the `/label` page.
 
 ### 13.4 Matching and metrics [Tier 1: per-pass breaker precision and recall + the direction check; the rest Tier 2]
 **Per pass (time, on the synced clock):** a detection matches a label if |t_det − t_label| ≤ **1.0 s**, one-to-one,
