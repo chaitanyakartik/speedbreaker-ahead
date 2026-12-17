@@ -7,6 +7,7 @@ import { Debug } from './pages/debug';
 import { Drive } from './pages/drive';
 import { MapPage } from './pages/map';
 import { Demo } from './pages/demo';
+import { Label } from './pages/label';
 import { DebugPill } from './lib/debugpill';
 
 // Tiny history router. Every page is one file; one owner per file (docs/CONTRACTS.md).
@@ -19,6 +20,7 @@ const ROUTES: Record<string, () => preact.JSX.Element> = {
   '/drive': Drive,
   '/map': MapPage,
   '/demo': Demo,
+  '/label': Label,
 };
 
 export function navigate(path: string) {
