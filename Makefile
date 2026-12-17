@@ -78,6 +78,7 @@ synth: ## Write a SIMULATED drive into the local store (refused by `make prove`)
 	$(PY) python tools/synth_drive.py
 
 secrets-scan: ## gitleaks over the tree and the whole history
+	@command -v gitleaks >/dev/null || (echo "install gitleaks: brew install gitleaks" && exit 1)
 	gitleaks detect --source . --config .gitleaks.toml --redact --verbose
 
 clips-polly: ## AWS (owner runs): the 53 English clips with Amazon Polly, profile winterhacks

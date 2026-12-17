@@ -16,3 +16,7 @@ id = "amazon-location-api-key"
 description = "Amazon Location API key"
 regex = '''v1\.public\.[A-Za-z0-9_-]{20,}'''
 keywords = ["v1.public."]
+
+[allowlist]
+description = "Known non-secrets (localStorage key names)"
+regexes = ['''sba\.record\.prefs\.v1''']
