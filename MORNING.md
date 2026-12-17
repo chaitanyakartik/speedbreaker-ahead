@@ -20,7 +20,7 @@ is labelled.
 | 6 | `make prove-sim` (SIMULATED, writes `results/prove-sim/`, gitignored) and `make prove` (refuses simulated drives; prints `no labelled real test drives yet`, writes nothing, exits 0) | done | `sba/eval/` |
 | 7 | CDK: three stacks (`SbaStateful`, `SbaCompute`, `SbaWeb`); **`cdk synth` only, never deployed**; a test checks the state-machine chain equals `STEPS` | done | `infra/`, `make bundle`, `make synth-cdk` |
 
-Checked on a **fresh clone** of `overnight-1` at the end of the second session: `make setup`; `make test` (319 Python
+Checked on a **fresh clone** of `overnight-1` at the end of the second session: `make setup`; `make test` (321 Python
 passed, 1 skipped, which is the CDK chain test that `make synth-cdk` enables, where it passes; 115 web tests); `make prove`
 (exit 0, writes nothing); `make synth-cdk`. `gitleaks` is clean over the tree and the full history.
 
@@ -68,7 +68,7 @@ Browser checks: `web/e2e/record.spec.mjs` (record → export), `upload.spec.mjs`
     parked sync taps became detections 160 m off. Now speed comes from every fix and position is null there.
 - **Browser proof, end to end** (`web/e2e/pulse.spec.mjs`): bumps injected into the real recorder in Chromium came out
   of `make process` as `breaker` detections, 0.3 m from the true position. 3/3 in a 3-minute run; 11/11 outside the
-  privacy zones in a 13-minute soak (14 chunks, ~4 MB zip, Stop → zip saved in about 1.5 s).
+  privacy zones in a 13-minute soak (14 chunks, ~4 MB zip, Stop → zip saved in about 2.3 s; re-run on the final code: all pass, 0 unmatched detections).
 
 **Five deploy blockers found with moto, fixed before any deploy:**
 - Step Functions lost `drive_id` between Lambda steps.
