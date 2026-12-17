@@ -12,6 +12,10 @@ sound starts or ends with a click. Stdlib `wave` + numpy only, no randomness, so
 `silent.mp3` (STACK-LOCAL §3.1) is not made here: there is no MP3 encoder in the toolchain, and audio.ts unlocks Web
 Audio with a 1-sample silent buffer instead. The levels below are design choices, not measurements.
 
+Amplitudes are EVEN integer sample values (not fractions of 32767): 880 Hz at 24 kHz hits sin = ±1 exactly, and a
+fractional peak such as 0.5 * 32767 = 16383.5 sits on a rounding tie that a 1-ulp difference in another machine's sin
+would flip, breaking the byte-for-byte test.
+
 Run: `uv run --python 3.12 python tools/gen_audio.py` (or `--out DIR`).
 """
 from __future__ import annotations
@@ -39,18 +43,19 @@ def _fade(n: int, fade_n: int) -> np.ndarray:
     return env
 
 
-def tone(freq_hz: float, dur_s: float, amp: float) -> np.ndarray:
+def tone(freq_hz: float, dur_s: float, amp: int) -> np.ndarray:
+    """amp in 16-bit sample units."""
     n = int(round(dur_s * SR))
     t = np.arange(n, dtype=np.float64) / SR
     return amp * np.sin(2.0 * np.pi * freq_hz * t) * _fade(n, int(round(FADE_S * SR)))
 
 
 def beep() -> np.ndarray:
-    return tone(880.0, 0.080, 0.5)
+    return tone(880.0, 0.080, 16000)
 
 
 def tick() -> np.ndarray:
-    return tone(440.0, 0.030, 0.25)
+    return tone(440.0, 0.030, 8000)
 
 
 def chime() -> np.ndarray:
@@ -61,14 +66,14 @@ def chime() -> np.ndarray:
         m = int(round(note_s * SR))
         t = np.arange(m, dtype=np.float64) / SR
         env = np.where(t < attack_s, t / attack_s, np.exp(-(t - attack_s) / tau_s))
-        note = 0.35 * np.sin(2.0 * np.pi * f * t) * env * _fade(m, int(round(FADE_S * SR)))
+        note = 11000 * np.sin(2.0 * np.pi * f * t) * env * _fade(m, int(round(FADE_S * SR)))
         i = int(round(start_s * SR))
         out[i:i + m] += note[: n - i]
     return out * _fade(n, int(round(FADE_S * SR)))
 
 
 def wav_bytes(x: np.ndarray) -> bytes:
-    pcm = np.clip(np.round(x * 32767.0), -32768, 32767).astype("<i2")
+    pcm = np.clip(np.round(x), -32768, 32767).astype("<i2")
     buf = io.BytesIO()
     with wave.open(buf, "wb") as w:
         w.setnchannels(1)

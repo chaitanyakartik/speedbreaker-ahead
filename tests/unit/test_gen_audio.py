@@ -38,3 +38,10 @@ def test_beep_frequency_is_880_hz():
     x = _read("beep.wav").astype(np.float64)
     spec = np.abs(np.fft.rfft(x, n=24_000))  # 1 Hz bins
     assert abs(int(np.argmax(spec)) - 880) <= 2
+
+
+def test_no_sample_sits_on_a_rounding_tie():
+    # a value within 1e-6 of k + 0.5 could round differently on a machine whose sin differs by 1 ulp
+    for fn in (gen_audio.beep, gen_audio.tick, gen_audio.chime):
+        x = fn()
+        assert np.min(np.abs(x - np.floor(x) - 0.5)) > 1e-6, fn.__name__
