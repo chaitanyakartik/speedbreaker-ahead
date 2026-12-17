@@ -159,6 +159,7 @@ def test_factory_picks_each_port_independently(aws, tmp_path, monkeypatch):
 
     monkeypatch.setenv("SBA_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("SBA_SQLITE_PATH", str(tmp_path / "data" / "sba.db"))
+    monkeypatch.setenv("AWS_PROFILE", "winterhacks")  # the fake profile written by fake_aws_env
     _aws_env(monkeypatch, arn=create_state_machine())
     p = config.make_ports()
     assert isinstance(p.storage, S3Storage) and isinstance(p.store, DynamoStore)
@@ -200,7 +201,21 @@ def test_lambda_combination_guard(monkeypatch, combo, ok):
         with pytest.raises(RuntimeError, match="inside Lambda"):
             config.check_combination(*combo)
     monkeypatch.delenv("AWS_LAMBDA_FUNCTION_NAME")
+    uses_aws = combo[0] == "s3" or combo[1] == "dynamodb" or combo[2] == "stepfunctions"
+    monkeypatch.delenv("AWS_PROFILE", raising=False)
+    monkeypatch.setenv("AWS_REGION", "ap-south-1")
+    if uses_aws:  # on the laptop an AWS adapter needs exactly the winterhacks profile (CLAUDE.md)
+        with pytest.raises(RuntimeError, match="winterhacks"):
+            config.check_combination(*combo)
+        monkeypatch.setenv("AWS_PROFILE", "default")
+        with pytest.raises(RuntimeError, match="winterhacks"):
+            config.check_combination(*combo)
+    monkeypatch.setenv("AWS_PROFILE", "winterhacks")
     config.check_combination(*combo)  # on the laptop any mix works
+    monkeypatch.setenv("AWS_REGION", "us-east-1")
+    if uses_aws:
+        with pytest.raises(RuntimeError):
+            config.check_combination(*combo)
 
 
 def test_lambda_guard_in_make_ports(aws, monkeypatch):

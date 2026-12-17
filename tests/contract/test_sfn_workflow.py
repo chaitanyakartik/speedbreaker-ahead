@@ -114,7 +114,6 @@ def test_start_on_moto(moto_ports):
     item = moto_ports.store.get(*run_key(run_id))
     assert item["status"] == "RUNNING" and item["drive_id"] == DRIVE_A
     assert [s["name"] for s in item["steps"]] == STEPS
-    assert item["execution_arn"] == wf.execution_arn(run_id)
     assert wf.execution_arn(run_id) == f"arn:aws:states:{REGION}:{ACCOUNT}:execution:sba-pipeline:{run_id}"
     assert moto_ports.store.get(*drive_key(DRIVE_A))["status"] == "processing"
     sfn = boto3.client("stepfunctions", region_name=REGION)
@@ -125,6 +124,7 @@ def test_start_on_moto(moto_ports):
     st = wf.status(run_id)
     assert st["run_id"] == run_id and st["drive_id"] == DRIVE_A and st["status"] == "RUNNING"
     assert [s["name"] for s in st["steps"]] == STEPS  # moto's canned history names no real state
+    assert "execution_arn" not in st and "execution_arn" not in item  # GET /v1/runs is public
     assert st["console_url"].startswith(f"https://{REGION}.console.aws.amazon.com/states/home?region={REGION}#")
     assert wf.is_running(run_id) is True
     assert wf.status("nope-a1") == {"run_id": "nope-a1", "status": "UNKNOWN", "steps": [], "console_url": None}
@@ -306,3 +306,45 @@ def test_start_crash_before_execution_is_interrupted(api):
     st, _ = _upload(ports, call, DRIVE_B)
     assert st == 202
     assert ports.store.get(*run_key(f"{DRIVE_A}-a1"))["status"] == "FAILED"
+
+
+RETRIED = [ev("ExecutionStarted", 0),
+           entered("Detect", 0.1), ev("TaskScheduled", 0.1),
+           ev("TaskFailed", 0.2, taskFailedEventDetails={"error": "Lambda.ServiceException", "cause": "blip"}),
+           ev("TaskScheduled", 2.2), ev("TaskSucceeded", 2.5),
+           exited("Detect", 2.6, {"summary": {"detections": 3}})]
+
+
+def test_history_retried_step_counts_as_ok():
+    steps, err = steps_from_history(RETRIED)
+    assert steps[0] == {"name": "detect", "status": "ok", "ms": 2500, "summary": {"detections": 3}}
+    assert err is None
+
+
+def test_aborted_execution_leaves_drive_failed(api):
+    ports, fake, call = api
+    assert _upload(ports, call, DRIVE_A)[0] == 202
+    e = next(iter(fake.execs.values()))
+    e["status"], e["stopDate"] = "ABORTED", _ts(9)  # no Lambda ran MarkFailed
+    e["events"] = SUCCESS[:2] + [ev("ExecutionAborted", 9, executionAbortedEventDetails={})]
+    st, run = call("GET", f"/v1/runs/{DRIVE_A}-a1")
+    assert run["status"] == "ABORTED" and run["steps"][0]["status"] == "failed"
+    d = ports.store.get(*drive_key(DRIVE_A))
+    assert d["status"] == "failed" and d["run_id"] == f"{DRIVE_A}-a1"
+    # a drive already finished by MarkFailed is left as MarkFailed wrote it
+    fake.finish(f"{DRIVE_A}-a1", ports, ok=False)
+    ports.store.update(*drive_key(DRIVE_A), set_={"error": "boom"})
+    call("GET", f"/v1/runs/{DRIVE_A}-a1")
+    assert ports.store.get(*drive_key(DRIVE_A))["error"] == "boom"
+
+
+def test_young_run_without_execution_counts_as_running(api):
+    """Between start's RUN put and StartExecution (or a describe lag) a run is not 'interrupted'."""
+    import time
+
+    ports, fake, call = api
+    ports.store.put({"pk": f"RUN#{DRIVE_A}-a1", "sk": "META", "run_id": f"{DRIVE_A}-a1", "drive_id": DRIVE_A,
+                     "status": "RUNNING", "started_at": int(time.time() * 1000), "steps": []})
+    assert ports.workflow.is_running(f"{DRIVE_A}-a1") is True
+    st, out = _upload(ports, call, DRIVE_B)
+    assert st == 409 and out["error"]["run_id"] == f"{DRIVE_A}-a1"

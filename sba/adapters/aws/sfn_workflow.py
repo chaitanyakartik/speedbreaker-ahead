@@ -11,7 +11,8 @@
 - `is_running(run_id)`, read by `sba.api.routes._running_runs`: True while the execution runs. routes marks a RUNNING
   item whose `is_running` is False as interrupted (FAILED, drive failed), so for an execution that has ended this
   reconciles the item first and still answers True for that one scan: the caller then sees at most one stale 409, never
-  a finished drive marked failed. False only when no execution exists (StartExecution never happened).
+  a finished drive marked failed. False only when no execution exists and the run is over a minute old
+  (StartExecution never happened). A run that ended other than SUCCEEDED leaves its drive `failed`.
 """
 from __future__ import annotations
 
@@ -19,11 +20,12 @@ import json
 import re
 import time
 
-from sba.core.model import run_key
+from sba.core.model import drive_key, run_key
 from sba.pipeline import steps as S
 from sba.pipeline.definition import FAILURE_STEP, STEPS
 
 TERMINAL = ("SUCCEEDED", "FAILED", "TIMED_OUT", "ABORTED")
+START_GRACE_MS = 60_000
 
 
 def state_to_step(state_name: str) -> str:
@@ -79,6 +81,11 @@ def steps_from_history(events: list[dict]) -> tuple[list[dict], str | None]:
                 st["summary"] = out.get("summary") if isinstance(out, dict) else None
             if current == name:
                 current = None
+        elif typ in ("TaskSucceeded", "LambdaFunctionSucceeded"):
+            if current and current in by_name and by_name[current]["status"] == "failed":
+                by_name[current]["status"] = "running"  # a Retry of the same state succeeded
+                by_name[current]["summary"] = None
+                error = None
         elif typ in ("TaskFailed", "LambdaFunctionFailed", "TaskTimedOut", "LambdaFunctionTimedOut",
                      "TaskStartFailed", "LambdaFunctionStartFailed", "TaskSubmitFailed"):
             d = next((v for k, v in ev.items() if k.endswith("EventDetails") and isinstance(v, dict)), {})
@@ -147,10 +154,9 @@ class SfnWorkflow:
         store = self.ports.store
         if store.get(pk, sk) is not None:
             return name
-        arn = self.execution_arn(name)
+        self._arn()  # fail before writing anything if SBA_PIPELINE_ARN is missing
         run = {"pk": pk, "sk": sk, "run_id": name, "drive_id": drive_id, "status": "RUNNING",
-               "started_at": int(time.time() * 1000), "ended_at": None, "error": None, "steps": _pending_steps(),
-               "execution_arn": arn}
+               "started_at": int(time.time() * 1000), "ended_at": None, "error": None, "steps": _pending_steps()}
         if not store.put(run, if_absent=True):
             return name
         S.set_drive(self.ports, drive_id, status="processing", run_id=name)
@@ -192,10 +198,12 @@ class SfnWorkflow:
         return {"run_id": run_id, "drive_id": drive_id, "status": status,
                 "started_at": _ms(desc.get("startDate")), "ended_at": _ms(desc.get("stopDate")),
                 "error": error if status != "SUCCEEDED" else None, "steps": steps,
-                "execution_arn": arn, "console_url": console_url(arn)}
+                "console_url": console_url(arn)}
 
     def _reconcile(self, view: dict) -> None:
-        """Write a terminal status back to the RUN item (no Lambda step writes it)."""
+        """Write a terminal status back to the RUN item (no Lambda step writes it). A run that ended other than
+        SUCCEEDED (ABORTED, TIMED_OUT, or MarkFailed itself failing) while its drive still says `processing` under
+        this run id leaves the drive `failed`, so it can be retried with attempt + 1."""
         if view["status"] not in TERMINAL:
             return
         pk, sk = run_key(view["run_id"])
@@ -203,6 +211,11 @@ class SfnWorkflow:
         rec = {k: v for k, v in view.items() if k != "console_url"}
         if cur is None or any(cur.get(k) != v for k, v in rec.items()):
             self.ports.store.put({**(cur or {}), "pk": pk, "sk": sk, **rec})
+        if view["status"] != "SUCCEEDED":
+            drive = self.ports.store.get(*drive_key(view["drive_id"])) or {}
+            if drive.get("status") == "processing" and drive.get("run_id") == view["run_id"]:
+                S.set_drive(self.ports, view["drive_id"], status="failed", run_id=view["run_id"],
+                            error=view.get("error") or f"execution {view['status']}")
 
     def status(self, run_id: str) -> dict:
         desc = self._describe(run_id)
@@ -220,7 +233,9 @@ class SfnWorkflow:
     def is_running(self, run_id: str) -> bool:
         desc = self._describe(run_id)
         if desc is None:
-            return False
+            # Between `start`'s RUN put and StartExecution (or a describe lag) the run is young: still running.
+            it = self.ports.store.get(*run_key(run_id)) or {}
+            return int(time.time() * 1000) - int(it.get("started_at") or 0) < START_GRACE_MS
         if desc["status"] == "RUNNING":
             return True
         self._reconcile(self._view(run_id, desc))

@@ -86,8 +86,9 @@ WORKFLOW_KINDS = ("inproc", "stepfunctions", "deferred")
 
 
 def check_combination(storage_kind: str, store_kind: str, wf_kind: str) -> None:
-    """Refuse unknown adapter names, and inside Lambda (AWS_LAMBDA_FUNCTION_NAME set) refuse anything but
-    s3 + dynamodb + stepfunctions|deferred: a Lambda has no lasting disk or process (STACK-LOCAL §8)."""
+    """Refuse unknown adapter names. Inside Lambda (AWS_LAMBDA_FUNCTION_NAME set) refuse anything but
+    s3 + dynamodb + stepfunctions|deferred: a Lambda has no lasting disk or process (STACK-LOCAL §8). On the laptop
+    any mix works, but an AWS adapter needs exactly AWS_PROFILE=winterhacks AWS_REGION=ap-south-1."""
     for name, val, ok in (("SBA_STORAGE", storage_kind, STORAGE_KINDS), ("SBA_STORE", store_kind, STORE_KINDS),
                           ("SBA_WORKFLOW", wf_kind, WORKFLOW_KINDS)):
         if val not in ok:
@@ -97,6 +98,11 @@ def check_combination(storage_kind: str, store_kind: str, wf_kind: str) -> None:
             raise RuntimeError(
                 f"inside Lambda only SBA_STORAGE=s3, SBA_STORE=dynamodb, SBA_WORKFLOW=stepfunctions|deferred are "
                 f"valid (got {storage_kind}, {store_kind}, {wf_kind}); STACK-LOCAL §8")
+    elif storage_kind == "s3" or store_kind == "dynamodb" or wf_kind == "stepfunctions":
+        # On the laptop an AWS adapter runs with the owner's credentials: only ever the one profile (CLAUDE.md).
+        if env("AWS_PROFILE") != "winterhacks" or env("AWS_REGION") != "ap-south-1":
+            raise RuntimeError("an AWS adapter on the laptop needs AWS_PROFILE=winterhacks AWS_REGION=ap-south-1 "
+                               "(CLAUDE.md); got AWS_PROFILE=" + (env("AWS_PROFILE") or "<unset>"))
 
 
 def make_storage(kind: str):
