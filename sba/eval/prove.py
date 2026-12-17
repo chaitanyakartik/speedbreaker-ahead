@@ -115,6 +115,14 @@ def main(argv: list[str] | None = None) -> int:
     dirs = sorted(d for d in root.iterdir() if d.is_dir()) if root.is_dir() else []
     if a.drive:
         dirs = [d for d in dirs if d.name == a.drive]
+    # SPEC §13.1: dev drives tune, test drives report. data/split.json (docs/CONTRACTS.md §13) lists the dev drives.
+    split_path = Path(os.environ.get("SBA_SPLIT") or (REPO_ROOT / "data" / "split.json"))
+    dev_ids: set[str] = set()
+    if split_path.is_file():
+        from sba.eval.split import load_split
+        dev_ids = set(load_split(split_path)["dev"])
+    elif dirs and not a.drive:
+        print(f"WARNING: {split_path} not found: every real drive is scored, dev laps included (write the split first)")
     usable = []
     for d in dirs:
         dj = d / "drive.json"
@@ -127,6 +135,9 @@ def main(argv: list[str] | None = None) -> int:
             continue
         if not (d / "labels.csv").exists():
             print(f"skipped {d.name}: no labels.csv")
+            continue
+        if not a.drive and d.name in dev_ids:
+            print(f"skipped {d.name}: dev drive in {split_path} (SPEC §13.1: D1 is never in a headline number)")
             continue
         usable.append((d, drive))
     if not usable:

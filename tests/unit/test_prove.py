@@ -96,3 +96,23 @@ def test_prove_sim_is_deterministic(sim_run, tmp_path):
     prove_sim.run(tmp_path, echo=lambda s: None)
     assert (tmp_path / "metrics.json").read_bytes() == (out / "metrics.json").read_bytes()
     assert (tmp_path / "report.md").read_bytes() == (out / "report.md").read_bytes()
+
+
+def test_prove_skips_dev_drives_listed_in_split(tmp_path, monkeypatch, capsys):
+    """SPEC §13.1: a dev drive is never in a headline number (the split file names it)."""
+    import json as _json
+
+    from sba.eval import prove as P
+    drives = tmp_path / "drives"
+    (drives / "01DEVDRIVE0000000000000000").mkdir(parents=True)
+    (drives / "01DEVDRIVE0000000000000000" / "drive.json").write_text(_json.dumps(
+        {"drive_id": "01DEVDRIVE0000000000000000", "provenance": "real", "source": "pwa"}))
+    (drives / "01DEVDRIVE0000000000000000" / "labels.csv").write_text("drive_id\n")
+    split = tmp_path / "split.json"
+    split.write_text(_json.dumps({"dev": ["01DEVDRIVE0000000000000000"], "test": []}))
+    monkeypatch.setenv("SBA_SPLIT", str(split))
+    out = tmp_path / "out"
+    assert P.main(["--drives-dir", str(drives), "--out", str(out), "--expected", str(tmp_path / "e.json")]) == 0
+    text = capsys.readouterr().out
+    assert "dev drive" in text and "no labelled real test drives yet" in text
+    assert not out.exists()

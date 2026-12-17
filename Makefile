@@ -11,7 +11,7 @@ SBA_NGROK_DOMAIN := $(or $(SBA_NGROK_DOMAIN),$(call envval,SBA_NGROK_DOMAIN))
 SBA_DATA_DIR ?= $(or $(call envval,SBA_DATA_DIR),./.sba-data)
 
 .PHONY: help setup dev api web tunnel preview web-build test test-py test-web e2e prove prove-sim process rebuild \
-        import-drive import-sensorlogger synth freeze-params bundle gen-audio clips-local freeze-fixture sync label smoke-aws outputs-env push-drives parity publish-static voice-aws web-deploy secrets-scan clips-polly synth-cdk bundle clean-data
+        import-drive import-sensorlogger synth freeze-params bundle gen-audio clips-local freeze-fixture sync label tune smoke-aws outputs-env push-drives parity publish-static voice-aws web-deploy secrets-scan clips-polly synth-cdk bundle clean-data
 
 help:
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | sort
@@ -106,6 +106,9 @@ sync: ## Sync a drive to its dashcam video: make sync DRIVE=<id> VIDEO=<file.mp4
 
 label: ## The blind label page URL for a drive (needs `make dev` or `make preview` running)
 	@echo "label page: http://localhost:$(PORT_WEB)/label$(if $(DRIVE),?drive=$(DRIVE),)   (needs make dev running)"
+
+tune: ## Grid-search detector DEFAULTs on the DEV drives in data/split.json only; never writes params: [GRID=grid.json] [OUT=report.json] [DRIVE=<id>]
+	$(PY) python tools/tune.py $(if $(GRID),--grid $(GRID),) $(if $(OUT),--out $(OUT),) $(if $(DRIVE),--drive $(DRIVE),)
 
 gen-audio: ## Synthesise web/public/audio/{beep,tick,chime}.wav (deterministic; made by us)
 	$(PY) python tools/gen_audio.py
