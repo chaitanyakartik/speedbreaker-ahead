@@ -192,3 +192,52 @@ def test_20_minute_drive_detects_in_seconds():
     _, _, dets = detect_drive(drive, chunks, P)
     assert time.perf_counter() - t0 < 5.0
     assert len(breakers(dets)) == len(truth)
+
+
+def test_hump_under_hard_braking_is_dropped_by_the_spec_rule():
+    """SPEC §8.5 keeps a braking-flagged event only if >= 30% of its energy is above 3 Hz. A SIMULATED 3.5 m hump
+    crossed at ~21 km/h while braking from 40 km/h has most of its energy below 3 Hz, so the rule drops it. This test
+    documents the rule as written (docs/LEARNINGS.md 2026-12-17); it is not a tuning target."""
+    spec = {"route": STRAIGHT, "speed_knots": [[0, 40], [200, 40], [215, 15], [400, 15]], "humps": [{"at_m": 213.0}]}
+    _, truth, _, imu50, dets = run(spec, 21)
+    i = int(np.searchsorted(imu50["t_ms"], truth[0]["t_ms"]))
+    assert imu50["mask"][i] & 8  # braking at the hump
+    assert breakers(dets) == []
+    p = copy.deepcopy(P)
+    p["masks"]["brake_hf_min_frac"] = 0.0  # without the energy rule the hump is there, flagged braking
+    drive, chunks, _ = make_drive(spec, 21)
+    _, _, dets2 = detect_drive(drive, chunks, p)
+    assert [d["flags"] for d in breakers(dets2)] == [["braking"]]
+
+
+def test_interp_flag_on_a_short_gap():
+    base = {"route": STRAIGHT, "speed_kmh": 25, "humps": [{"at_m": 250.0}]}
+    drive, _, truth = make_drive(base, 13)
+    t_hit = (truth[0]["t_ms"] - drive["started_at"]) / 1000.0
+    _, _, track, _, dets = run(dict(base, gaps=[[t_hit + 0.3, 300.0]]), 13)  # 300 ms: interp, not a break
+    assert track["n_segments"] == 1
+    assert any("interp" in d["flags"] for d in dets)
+
+
+def test_gps_outage_gives_gps_ok_false():
+    spec = {"route": STRAIGHT, "speed_kmh": 30, "humps": [{"at_m": 250.0}]}
+    drive, chunks, truth = make_drive(spec, 14)
+    th = truth[0]["t_ms"]
+    for ch in chunks:  # drop every fix within 6 s of the hump
+        g = ch["gps"]
+        keep = [i for i, t in enumerate(g["t_epoch_ms"]) if abs(t - th) > 6000]
+        for k in list(g):
+            g[k] = [g[k][i] for i in keep]
+    _, imu50, dets = detect_drive(drive, chunks, P)
+    b = breakers(dets)
+    assert len(b) == 1 and b[0]["gps_ok"] is False
+    i = int(np.searchsorted(imu50["t_ms"], th))
+    assert not imu50["mask"][i] & 1
+
+
+def test_many_close_humps_make_a_rough_stretch():
+    spec = {"route": STRAIGHT, "speed_kmh": 30, "humps": [{"at_m": 200.0 + 4.0 * k, "chord_m": 1.5, "rise_m": 0.05}
+                                                          for k in range(12)]}
+    _, _, _, _, dets = run(spec, 15)
+    rough = [d for d in dets if d["class"] == "rough_stretch"]
+    assert rough and all("rough" in d["flags"] for d in rough)

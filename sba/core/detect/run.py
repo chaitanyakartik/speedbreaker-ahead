@@ -93,10 +93,8 @@ def detect_drive(drive: dict, chunks: list[dict], params: dict) -> tuple[dict, d
         if grid.interp[ev.i0: ev.i1].any():
             flags.append("interp")
         feats = feat_mod.compute(ev, a_hp, T, speed, sig, wb, fs, grid.profile, v_floor, p)
-        if "braking" in flags:
-            frac = feat_mod.band_energy_frac(a_hp[ev.i0: ev.i1], fs, p["masks"]["brake_hf_hz"])
-            if frac is None or frac < p["masks"]["brake_hf_min_frac"]:
-                continue  # a slow braking dive, not a road impact (SPEC §8.5)
+        if "braking" in flags and not masks.braking_event_kept(a_hp[ev.i0: ev.i1], fs, p):
+            continue  # a slow braking dive, not a road impact (SPEC §8.5)
         if ev.rough:
             klass, conf = "rough_stretch", None
             flags.append("rough")

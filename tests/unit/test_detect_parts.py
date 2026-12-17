@@ -9,11 +9,16 @@ P = load_params()
 
 
 def test_clock_fit_offset_and_drift():
-    pairs = [[1_000_000 + m * (1 + 100e-6) + 5.0, m] for m in np.arange(0, 600_000, 10_000)]
+    # realistic scale: epoch ~1.8e12 ms, a 20-minute mono span, Date.now() rounded to whole ms
+    mono = np.arange(0, 1_200_000, 10_000) + 1234.5
+    pairs = [[round(1.797e12 + m * (1 + 100e-6) + 5.0), m] for m in mono]
     f = clocks.fit_clock(pairs)
-    assert abs(f.drift_ppm - 100) < 1 and abs(f.offset_ms - 1_000_005.0) < 1
+    assert abs(f.drift_ppm - 100) < 1
+    assert abs(float(f.to_epoch(600_000.0)) - (1.797e12 + 600_000 * (1 + 100e-6) + 5.0)) < 1.0
     assert f.warnings
-    assert abs(float(f.to_mono(f.to_epoch(1234.0))) - 1234.0) < 1e-6
+    assert abs(float(f.to_mono(f.to_epoch(1234.0))) - 1234.0) < 1e-3
+    small = clocks.fit_clock([[round(1.797e12 + m * (1 + 3e-6)), m] for m in mono])
+    assert not small.warnings
     one = clocks.fit_clock([[5000.0, 1000.0]])
     assert one.offset_ms == 4000.0 and not one.warnings
     with pytest.raises(ValueError):
@@ -127,3 +132,36 @@ def test_bandpass_clips_below_nyquist_at_25hz():
     x = np.sin(2 * np.pi * 2.0 * np.arange(500) / 25.0)
     y = filters.bandpass(x, np.zeros(500, int), 25.0, P)
     assert np.isfinite(y).all() and np.std(y[100:400]) > 0.5
+
+
+def test_braking_energy_rule():
+    fs = 50.0
+    t = np.arange(int(1.5 * fs)) / fs
+    dive = 2.0 * np.sin(2 * np.pi * 0.8 * t)  # slow: almost no energy above 3 Hz
+    hit = dive.copy()
+    hit[30:34] += np.array([6.0, -6.0, 6.0, -6.0])  # sharp impact
+    assert not masks.braking_event_kept(dive, fs, P)
+    assert masks.braking_event_kept(hit, fs, P)
+
+
+def test_rough_stretch_window():
+    fs = 50.0
+    n = 1000
+    trig = np.zeros(n, bool)
+    trig[100:330:20] = True  # a trigger every 0.4 s for 4.4 s -> one merged window > 3 s
+    evs = events.windows(trig, np.zeros(n, int), np.full(n, 8.0), 2.45, fs, P, 8 / 3.6)
+    assert len(evs) == 1 and evs[0].rough
+    short = np.zeros(n, bool)
+    short[[100, 110]] = True
+    assert not events.windows(short, np.zeros(n, int), np.full(n, 8.0), 2.45, fs, P, 8 / 3.6)[0].rough
+
+
+def test_rumble_rule():
+    fs = 50.0
+    v = np.full(500, 10.0)
+    ev = events.Event(100, 112, 75, 138, 0, [100, 104, 108, 112])  # runs 0.8 m apart at 10 m/s
+    assert events.is_rumble(ev, v, fs, P, hf_frac=0.5)
+    assert not events.is_rumble(ev, v, fs, P, hf_frac=0.1)  # smooth: a hump's lobes, not strips
+    assert not events.is_rumble(ev, v, fs, P, hf_frac=None)  # off at 25 Hz
+    wide = events.Event(100, 140, 75, 166, 0, [100, 120, 140])  # 4 m apart
+    assert not events.is_rumble(wide, v, fs, P, hf_frac=0.5)

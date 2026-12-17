@@ -45,6 +45,16 @@ def braking(dvdt: np.ndarray, fs: float, p: dict) -> np.ndarray:
     return maximum_filter1d(np.abs(dvdt), size=w, mode="nearest") > m["brake_dvdt_mps2"]
 
 
+def braking_event_kept(window_hp: np.ndarray, fs: float, p: dict) -> bool:
+    """A braking-flagged event is kept only if >= brake_hf_min_frac of its band-passed energy is above brake_hf_hz
+    (a braking dive is slow; a road impact is not). SPEC §8.5."""
+    from .features import band_energy_frac
+
+    m = p["masks"]
+    frac = band_energy_frac(window_hp, fs, m["brake_hf_hz"])
+    return frac is not None and frac >= m["brake_hf_min_frac"]
+
+
 def stationary(speed_mps: np.ndarray, fs: float, p: dict) -> np.ndarray:
     """Speed < stationary_mps for longer than stationary_s (whole runs are flagged)."""
     m = p["masks"]
