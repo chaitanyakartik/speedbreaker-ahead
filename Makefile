@@ -11,7 +11,7 @@ SBA_NGROK_DOMAIN := $(or $(SBA_NGROK_DOMAIN),$(call envval,SBA_NGROK_DOMAIN))
 SBA_DATA_DIR ?= $(or $(call envval,SBA_DATA_DIR),./.sba-data)
 
 .PHONY: help setup dev api web tunnel preview web-build test test-py test-web e2e prove prove-sim process rebuild \
-        import-drive import-sensorlogger synth freeze-params bundle gen-audio clips-local secrets-scan clips-polly synth-cdk bundle clean-data
+        import-drive import-sensorlogger synth freeze-params bundle gen-audio clips-local freeze-fixture sync label secrets-scan clips-polly synth-cdk bundle clean-data
 
 help:
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | sort
@@ -92,6 +92,20 @@ bundle: ## Lambda zip contents in build/lambda: numpy + scipy for arm64 py3.12, 
 	rm -rf build/lambda/sba/api/local_server.py build/lambda/sba/eval build/lambda/sba/sim
 	find build/lambda -name __pycache__ -type d -prune -exec rm -rf {} +
 	@du -sh build/lambda | sed 's/^/unzipped bundle size: /'
+
+freeze-params: ## Write sba/params/frozen.json + print its hash and the LEARNINGS line: [PARAMS=tuned.json] [VERSION=p2-frozen] [FORCE=1]
+	$(PY) python tools/freeze_params.py $(PARAMS) $(if $(VERSION),--version $(VERSION),) $(if $(FORCE),--force,)
+
+freeze-fixture: ## Crop an imported REAL drive to data/route/route_polygon.geojson into data/drives/<id>/: make freeze-fixture DRIVE=<id> [FORCE=1]
+	@test -n "$(DRIVE)" || (echo "usage: make freeze-fixture DRIVE=<drive_id>" && exit 1)
+	$(PY) python tools/freeze_fixture.py $(DRIVE) $(if $(FORCE),--force,)
+
+sync: ## Sync a drive to its dashcam video: make sync DRIVE=<id> VIDEO=<file.mp4|.wav> [TAP=<video s of first tap>] | MANUAL=<offset_s>
+	@test -n "$(DRIVE)" || (echo "usage: make sync DRIVE=<id> VIDEO=<file> | MANUAL=<offset_s>" && exit 1)
+	$(PY) python tools/sync_drive.py $(DRIVE) $(if $(MANUAL),--manual $(MANUAL),"$(VIDEO)") $(if $(TAP),--tap-video-s $(TAP),)
+
+label: ## The blind label page URL for a drive (needs `make dev` or `make preview` running)
+	@echo "label page: http://localhost:$(PORT_WEB)/label$(if $(DRIVE),?drive=$(DRIVE),)   (needs make dev running)"
 
 gen-audio: ## Synthesise web/public/audio/{beep,tick,chime}.wav (deterministic; made by us)
 	$(PY) python tools/gen_audio.py

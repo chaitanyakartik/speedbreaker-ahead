@@ -509,7 +509,7 @@ make prove        # the proof (offline, committed data) -> results/prove/
 | `process DRIVE=…` / `rebuild` | run one drive; full deterministic rebuild | optional (whatever the env points at) |
 | `rebuild UPTO=<drive_id>` | deterministic rebuild over the drives up to and including that one (in `started_at` order): films the "after one drive" pack state, and re-shoots it after `reset-demo` (Tier 1, W3 merge package) | optional (whatever the env points at) |
 | `freeze-params` | writes `sba/params/frozen.json`, prints its hash for LEARNINGS | no |
-| `freeze-fixture DRIVE=…` | crops, trims and converts a drive to `data/drives/<id>/` Parquet | no |
+| `freeze-fixture DRIVE=…` | crops a drive to the route polygon into `data/drives/<id>/` (overnight: the export layout, not Parquet; CONTRACTS §9) | no |
 | `label DRIVE=…` | opens the minimal label page (`/label`, detections hidden) for that drive; from Tier 1b, `/replay?mode=label` | no |
 | `clips-local` | the `say` voice pack (fallback only) | no |
 | `clips-polly` | the 53 English Polly clips rendered from the laptop (`tools/clips_polly.py`, profile `winterhacks`); writes the manifest | yes (owner runs) |

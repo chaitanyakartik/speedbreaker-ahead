@@ -19,4 +19,4 @@ keywords = ["v1.public."]
 
 [allowlist]
 description = "Known non-secrets (localStorage key names)"
-regexes = ['''sba\.record\.prefs\.v1''']
+regexes = ['''sba\.record\.prefs\.v1''', '''sba\.passcode''', '''sba\.labeller''']

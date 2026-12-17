@@ -123,3 +123,54 @@ Parquet (`imu.parquet`, `gps.parquet`); if `freeze-fixture` moves to Parquet, `s
 same commit. `data/expected.json` is the `headline` block of `results/prove/metrics.json`, written by the owner, never by
 a tool. Only `breaker` detections are scored; matches to `other`/`rumble`/`seen_not_crossed` labels are counted
 separately, never as false alarms.
+
+## 10. Sync (`sync.json`) and the video clock **ADDED**
+Written by `make sync DRIVE=… VIDEO=…` (`tools/sync_drive.py`, method SPEC §13.3 in `sba/eval/sync.py`) or by the label
+page (`[`/`]` nudge, `t` align). It lives beside the labels: `data/drives/<id>/sync.json` once the drive is frozen there,
+else `$SBA_DATA_DIR/labels/<id>/sync.json` (local, never committed).
+```json
+{"offset_s": -37.243, "drift_ppm": 507.25, "method": "xcorr", "peak_ratio": 15.36,
+ "t_zero": "first_imu_sample", "mono0_ms": 1259.348,
+ "end_peak_ratio": 12.6, "drift_measured_ppm": 507.25, "echo_ratio": 1.37, "tap_video_s": 47.58, "tap_drive_s": 10.36,
+ "video": "lap3.mp4", "created_at": "2026-12-18T09:12:00Z"}
+```
+- **Meaning:** `t_drive_s = offset_s + t_video_s × (1 + drift_ppm × 1e-6)`, where `t_drive_s` is seconds since the
+  drive's **first IMU sample** (`mono0_ms`, after chunk assembly) and `t_video_s` is the video's own time
+  (`video.currentTime` = the ffmpeg-extracted audio's sample time). A negative offset means the video started first.
+- **To epoch ms:** `t_ms = fit_clock(clock_pairs).to_epoch(mono0_ms + 1000 × t_drive_s)`, the same clock fit (and the same
+  `started_at` fallback) the detector uses for detection `t_ms`, so labels and detections share one clock
+  (`sba/eval/labels.py`).
+- The first four keys are SPEC §14.8. `method: "manual"` has `peak_ratio: null` (and `from_xcorr_offset_s` when it
+  replaced an xcorr sync). `drift_ppm` is 0 unless the start and stop taps disagree by more than 100 ms (SPEC §13.3);
+  `drift_measured_ppm` keeps the measured value either way. Only the file name of the video is stored, never its path.
+- Whenever sync.json changes (tool or page), `t_ms` in an existing `labels.csv` is recomputed from `t_video_s`.
+
+## 11. Label routes (laptop only) **ADDED**
+Appended to `sba/api/routes.py`; implemented in `sba/api/label.py` (imported lazily, as `sba/eval` is not in the Lambda
+zip). With `SBA_STORAGE` ≠ `local` they answer 404 `laptop_only`. 🔒 = `x-sba-passcode`.
+
+| route | answer |
+|---|---|
+| `GET /v1/label/drives` | `{"drives": [{drive_id, status, started_at, source, provenance, simulated, frozen, processed, has_sync, sync_method, n_labels, labels_in}]}`: every Drive item in the store plus every `data/drives/<id>/` |
+| `GET /v1/label/{id}/trace` | `{drive_id, from, source: "imu50"\|"raw", signal, rate_hz: 25, t0_s: 0, duration_s, provenance, simulated, t_zero, a: [], speed_kmh: [], path: [[t_s, lat, lon]], markers: [{type: "sync_tap", phase, t_s}]}`. `a[i]` is the max of \|a_v_hp\| (from `derived/<id>/imu50.npz`) or of \|a\| with each axis high-passed (raw chunks, not processed yet) over the 40 ms bin starting at `i / 25` s of drive time; null = no data. |
+| `GET /v1/label/{id}/labels` | `{drive_id, frozen, path, rows: [labels.csv rows], sync: sync.json \| null}` |
+| `PUT /v1/label/{id}/labels` 🔒 | body `{"pass_dir": "fwd"\|"rev", "rows": [{t_video_s, class, rating, catalog_id, labeller, note}]}` replaces the drive's `labels.csv` (SPEC §14.8 columns, sorted by `t_video_s`, `t_ms` computed by the server from sync.json; empty without one, with a `warning` in the answer: `make prove` skips rows without `t_ms`). |
+| `PUT /v1/label/{id}/sync` 🔒 | body `{"offset_s", "drift_ppm"?}` writes a manual sync.json and re-times labels.csv; answers `{sync, labels_retimed}` |
+
+**Blind (SPEC §13.2):** none of these routes reads or returns detections, hazards, passes, the drive `summary` or the
+passenger-pad labels; a test checks the payloads. The video never reaches the API: the page plays a local file.
+
+## 12. Freezing **ADDED**
+- `make freeze-params [PARAMS=tuned.json] [VERSION=p2-frozen]` (`tools/freeze_params.py`): writes
+  `sba/params/frozen.json` (only `params_version` changed), refuses to overwrite it without `--force`, prints the
+  `params_hash` exactly as `sba.config.load_params` computes it and the line to paste into `docs/LEARNINGS.md`. It never
+  writes LEARNINGS. Tools use it only once `.env` has `SBA_PARAMS=sba/params/frozen.json`.
+- `make freeze-fixture DRIVE=…` (`tools/freeze_fixture.py`): `raw/<id>/` from the local store → `data/drives/<id>/`
+  (§9 layout), cropped to `data/route/route_polygon.geojson` (one Polygon, GeoJSON `[lon, lat]`; geojson.io's
+  FeatureCollection is accepted). Fixes outside get `lat`, `lon`, `speed_mps`, `heading_deg` = null; time, accuracy and
+  the IMU are kept; arrays keep their length. `drive.json` loses the store fields (`status`, `summary`, …) and gains
+  `fixture: {cropped_to, fixes_kept, fixes_nulled}`. Refuses: no polygon, a SIMULATED/non-real drive, a crop that keeps no
+  fix. A re-freeze needs `--force` and never touches `labels.csv`/`sync.json`; labels or a sync made before the
+  freeze (in `$SBA_DATA_DIR/labels/<id>/`) are copied in when the target has none. `tests/unit/test_freeze_fixture.py`
+  checks every committed `data/drives/*/chunk-*.json.gz` against the polygon (and fails if chunks are committed
+  without one).
