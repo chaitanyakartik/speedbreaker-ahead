@@ -37,7 +37,7 @@ never quoted as accuracy.
 - SIMULATED: `sba/sim/synth_drive.py` generates synthetic drives for tests only; every record says `provenance: SIMULATED`.
 
 ## Built / not built
-TODO at Gate 1 and Gate 2. See `MORNING.md` for the overnight state.
+TODO at Gate 1 and Gate 2. See `MORNING.md` for the overnight state. Shared data shapes: `docs/CONTRACTS.md`.
 
 ## Run it yourself
 ```
