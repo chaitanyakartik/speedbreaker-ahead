@@ -1,7 +1,12 @@
-// /drives: My drives (SPEC §6.8). Every drive in IndexedDB, with Export drive (.sba.zip) and Delete.
+// /drives: My drives (SPEC §6.8). Every drive in IndexedDB, with Export drive (.sba.zip), Upload and Delete.
 // A drive left in "recording" state by a crash or a closed tab shows as "interrupted": Finalise, then Export.
+// Upload (lib/uploader.ts) is the second path; Export + AirDrop stays the documented one, so Export comes first.
 import { useEffect, useState } from 'preact/hooks';
 import { deleteDrive, listDrives, type DriveRec } from '../lib/idb';
+import {
+  forgetUpload, getAuto, getPasscode, isUploading, retryLabel, setAuto, setPasscode, startUpload, stateLabel,
+  subscribeUploads, summaryLabel, uploadStore, type UploadRec,
+} from '../lib/uploader';
 import { finalizeDrive, isLive, useRecorder } from '../lib/recorder';
 import { buildZip, triggerDownload, zipName, zipObjectUrl } from '../lib/exportzip';
 import { controlsLocked, useStatus } from '../lib/status';
@@ -66,6 +71,103 @@ export function ExportPanel({ driveId, disabled }: { driveId: string; disabled?:
   );
 }
 
+/** The upload record of one drive, live (re-renders on every change and once a second while it is in flight). */
+export function useUpload(driveId: string): UploadRec | null {
+  const [rec, setRec] = useState<UploadRec | null>(null);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    uploadStore.get(driveId).then((r) => { if (alive) setRec(r ?? null); }, () => {});
+    const un = subscribeUploads((r, id) => { if (id === driveId) setRec(r); });
+    return () => { alive = false; un(); };
+  }, [driveId]);
+  const active = !!rec && rec.phase !== 'processed' && rec.phase !== 'failed';
+  useEffect(() => {
+    if (!active) return;
+    const t = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [active]);
+  return rec;
+}
+
+export function uploadChipClass(rec: UploadRec | null): string {
+  if (!rec) return 'ok';
+  if (rec.phase === 'processed') return 'ok';
+  if (rec.phase === 'failed') return 'bad';
+  return 'warn';
+}
+
+/** Passcode (typed once, kept in this browser's localStorage, never in the app bundle) and the auto-upload toggle. */
+export function UploadSettings({ compact }: { compact?: boolean }) {
+  const [have, setHave] = useState(!!getPasscode());
+  const [val, setVal] = useState('');
+  const [auto, setAutoS] = useState(getAuto());
+  const [edit, setEdit] = useState(!have);
+  const save = () => { setPasscode(val.trim()); setHave(!!val.trim()); setVal(''); setEdit(false); };
+  return (
+    <div class={compact ? '' : 'card'} data-testid="upload-settings">
+      {!compact && <h3 style="margin:0 0 8px">Upload settings</h3>}
+      {edit ? (
+        <div class="row">
+          <input type="password" autocomplete="off" placeholder="Upload passcode" value={val} data-testid="upload-passcode"
+            onInput={(e) => setVal((e.target as HTMLInputElement).value)}
+            style="flex:1 1 160px;min-height:44px;font:inherit;padding:8px 10px;border-radius:10px;border:1px solid #444;background:#111;color:var(--fg)" />
+          <button type="button" class="primary" disabled={!val.trim()} onClick={save} data-testid="upload-passcode-save">Save</button>
+          {have && <button type="button" onClick={() => setEdit(false)}>Cancel</button>}
+        </div>
+      ) : (
+        <div class="row small">
+          <span class="dim">Passcode saved on this phone.</span>
+          <button type="button" onClick={() => setEdit(true)}>Change</button>
+        </div>
+      )}
+      {!compact && (
+        <label class="toggle" style="margin-top:8px">
+          <input type="checkbox" checked={auto} data-testid="upload-auto"
+            onChange={(e) => { const on = (e.target as HTMLInputElement).checked; setAuto(on); setAutoS(on); }} />
+          <span>Upload automatically when online <span class="dim small">(off: tap Upload per drive; Export drive works either way)</span></span>
+        </label>
+      )}
+      {!compact && <p class="dim small" style="margin:4px 0 0">The passcode is the laptop's SBA_WRITE_PASSCODE. It stays in this browser only.</p>}
+    </div>
+  );
+}
+
+/**
+ * Upload one finished drive. `showState` prints the SPEC §6.8 state line (the Record summary); in My drives the row's
+ * chip already shows it, so the panel shows only the button, the retry note and the result.
+ */
+export function UploadPanel({ driveId, disabled, showState }: { driveId: string; disabled?: boolean; showState?: boolean }) {
+  const rec = useUpload(driveId);
+  const st = useStatus();
+  const [err, setErr] = useState<string | null>(null);
+  const [needPass, setNeedPass] = useState(false);
+  const running = isUploading(driveId);
+  const go = () => {
+    setErr(null);
+    if (!getPasscode()) { setNeedPass(true); return; }
+    setNeedPass(false);
+    startUpload(driveId).catch((e) => setErr(String((e as Error)?.message ?? e)));
+  };
+  const label = !rec ? 'Upload'
+    : rec.phase === 'failed' ? 'Retry upload'
+    : running ? (rec.phase === 'processing' ? 'Processing…' : 'Uploading…')
+    : 'Resume upload';
+  const note = retryLabel(rec, Date.now(), st.online);
+  return (
+    <div class="upload" style="margin-top:8px">
+      {showState && <p style="margin:4px 0" data-testid="upload-state">Upload: <span class={`chip ${uploadChipClass(rec)}`}>{stateLabel(rec)}</span></p>}
+      {rec?.phase === 'processed' && rec.summary && <p class="small" style="margin:4px 0" data-testid="upload-summary">{summaryLabel(rec.summary)}</p>}
+      {rec?.phase !== 'processed' && (
+        <button type="button" class="bigbtn" disabled={disabled || running} onClick={go} data-testid="upload">{label}</button>
+      )}
+      {note && <p class="dim small" style="margin:4px 0">{note}</p>}
+      {(needPass || (rec?.phase === 'failed' && /passcode/.test(rec.error ?? ''))) && <UploadSettings compact />}
+      {err && <p class="err">{err}</p>}
+    </div>
+  );
+}
+
 function DriveRow({ rec, onChange }: { rec: DriveRec; onChange: () => void }) {
   const s = useStatus();
   const locked = controlsLocked(s);
@@ -76,7 +178,8 @@ function DriveRow({ rec, onChange }: { rec: DriveRec; onChange: () => void }) {
   const [err, setErr] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
   const end = d.ended_at ?? rec.updated_at;
-  const state = live ? 'recording now' : interrupted ? 'interrupted' : 'on phone';
+  const up = useUpload(rec.drive_id);
+  const state = live ? 'recording now' : interrupted ? 'interrupted' : stateLabel(up);
   const finalise = async () => {
     setBusy(true); setErr(null);
     try { await finalizeDrive(rec.drive_id); onChange(); } catch (e) { setErr(String((e as Error)?.message ?? e)); }
@@ -84,14 +187,14 @@ function DriveRow({ rec, onChange }: { rec: DriveRec; onChange: () => void }) {
   };
   const del = async () => {
     setBusy(true);
-    try { await deleteDrive(rec.drive_id); onChange(); } catch (e) { setErr(String((e as Error)?.message ?? e)); }
+    try { await deleteDrive(rec.drive_id); await forgetUpload(rec.drive_id); onChange(); } catch (e) { setErr(String((e as Error)?.message ?? e)); }
     setBusy(false);
   };
   return (
     <div class="card" data-testid="drive-row">
       <div class="row" style="justify-content:space-between">
         <strong>{new Date(d.started_at).toLocaleString()}</strong>
-        <span class={`chip ${interrupted ? 'warn' : live ? 'bad' : 'ok'}`}>{state}</span>
+        <span class={`chip ${interrupted ? 'warn' : live ? 'bad' : uploadChipClass(up)}`} data-testid="drive-state">{state}</span>
       </div>
       <div class="row dim small" style="margin-top:6px">
         <span>{fmtDur(end - d.started_at)}</span>·
@@ -108,6 +211,7 @@ function DriveRow({ rec, onChange }: { rec: DriveRec; onChange: () => void }) {
       <div class="row" style="margin-top:10px">
         {interrupted && <button type="button" class="primary" disabled={busy || locked} onClick={finalise}>Finalise</button>}
         {rec.local_state === 'done' && <ExportPanel driveId={rec.drive_id} disabled={locked} />}
+        {rec.local_state === 'done' && <UploadPanel driveId={rec.drive_id} disabled={locked} />}
         {!live && !confirm && <button type="button" disabled={busy || locked} onClick={() => setConfirm(true)}>Delete</button>}
         {confirm && (
           <span class="row">
@@ -136,6 +240,7 @@ export function Drives() {
       </div>
       <p class="dim small">Drives stay on this phone (this exact web address) until exported. Export each drive before
         clearing Safari data or switching to another address.</p>
+      <UploadSettings />
       {err && <p class="err">Could not open storage: {err}</p>}
       {drives === null && !err && <p>Loading…</p>}
       {drives?.length === 0 && <p>No drives yet. <a href="/record">Record one</a>.</p>}
