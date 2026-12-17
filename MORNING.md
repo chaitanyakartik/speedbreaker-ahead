@@ -32,6 +32,65 @@ chain test that runs after `make synth-cdk`, where it passes; 92 web tests passe
 - The format path from chunks to detections is exercised only by SIMULATED drives, which use the same chunk format. No
   browser-recorded drive has produced a detection yet: its injected motion had no humps.
 
+## 1b. Second session (after you went to bed): what was added
+All of it is on `overnight-1`, merged without squashing, and green on a fresh clone: `make test` gives 304 Python
+passed / 1 skipped, and 115 web tests.
+
+**Bugs found by an independent review of the first session's code, now fixed** (in `docs/LEARNINGS.md`):
+1. **A page suspension mid-drive moved every detection.** iOS can stop the page clock while the screen is locked. In
+   SIMULATED runs a 20 s pause moved detections by up to ~51 m. Fix: the clock fit is now piecewise, and the recorder
+   logs a clock pair on hide.
+2. **False bumps after every pull-away.** The noise background ignored the masks, so it read far too low after a stop.
+   In SIMULATED stop-and-go this gave 10 false `bump_unknown` events, and gives 1 after the fix.
+3. **Two-wheeler drives used car settings.** The phone writes `two_wheeler`, the params say `two-wheeler`.
+4. **`make process` now prints the detector's warnings,** such as a clock step or `mount_moved`.
+
+**Five deploy blockers found with moto, fixed before any deploy:**
+- Step Functions lost `drive_id` between Lambda steps.
+- ApiRole was missing permissions.
+- There was no scipy smoke function to invoke.
+- DynamoDB 90 vs 90.0 changed the pack hash.
+- A finished but unpolled run was marked "interrupted".
+
+**New tools for Friday afternoon** (one lap, on the Mac):
+```
+make import-drive ZIP=~/Downloads/<id>.sba.zip && make process DRIVE=<id>
+# once: draw one Polygon around the loop at geojson.io, save as data/route/route_polygon.geojson
+make freeze-fixture DRIVE=<id>                       # crops GPS to the polygon -> data/drives/<id>/ (refuses SIMULATED)
+brew install ffmpeg                                  # once
+make sync DRIVE=<id> VIDEO=~/Movies/lap.mp4          # sync taps xcorr (SPEC §13.3) -> data/drives/<id>/sync.json
+#   refused? add TAP=<video seconds of the first knuckle tap>, or nudge in the label page with [ and ]
+make dev   # then open the URL printed by: make label DRIVE=<id>
+#   open the dashcam file in the page (it never leaves the laptop), passcode, fwd/rev,
+#   keys b p r o s (+1/2/3 rating), arrows step 0.1 s, space play, backspace undo; Save. Detections are never shown.
+make prove DRIVE=<id>                                # prints this lap's TP/FP/FN; writes nothing
+# after tuning on D1 only:
+make freeze-params VERSION=p2-frozen                 # prints the hash + the exact LEARNINGS line to paste
+#   then set SBA_PARAMS=sba/params/frozen.json in .env, make rebuild, make prove
+```
+- **Uploader:** Upload works from My drives, with resume, retries and a passcode card. "Upload automatically" is OFF by
+  default, so Friday still uses Export + AirDrop.
+- **Sounds:** `make gen-audio` makes the beep, tick and chime WAVs, committed.
+- **Voice fallback:** `make clips-local` renders the clips with macOS `say` if Polly is blocked.
+- **AWS adapters:** S3, DynamoDB and Step Functions, tested on moto only. **No AWS calls were made.**
+- **Your scripts:** `make smoke-aws`, `outputs-env`, `push-drives`, `parity`, `publish-static`, `voice-aws`,
+  `web-deploy`. Each refuses to run without `AWS_PROFILE=winterhacks AWS_REGION=ap-south-1`.
+
+**Tonight's first deploy** (you run all of it; AWS-MIGRATION §6):
+```
+aws ssm put-parameter --name /sba/write-passcode --type SecureString --value '<passcode>' --profile winterhacks
+make smoke-aws
+make test && make synth-cdk
+cd infra && npx cdk diff --profile winterhacks
+npx cdk deploy SbaStateful SbaCompute SbaWeb --profile winterhacks --require-approval broadening -c budgetEmail=<you>
+cd .. && make outputs-env
+make smoke-aws FN=<ScipySmokeFunction output>        # imports scipy.signal on the Lambda runtime
+make web-build && make web-deploy                    # try: bash tools/web_deploy.sh --dry-run first
+make clips-polly && make voice-aws
+SBA_PUSH_PASSCODE=<passcode> make push-drives        # ONLY=<id> for single beats
+make parity MODE=incremental                         # before any rebuild against DynamoDB
+```
+
 ## 2. Start it on the laptop
 Once: install `uv`, Node 22 and `ngrok` (`brew install uv node ngrok`), and log ngrok in with your authtoken. Then:
 ```
@@ -98,8 +157,21 @@ make tunnel               # terminal 2: ngrok http --url=$SBA_NGROK_DOMAIN 8732
 - `/drive` on the phone, or `/demo` with a lap's `.sba.zip` dropped in, plays the warnings.
 
 ## 5. Not done, open questions and risks
-- **Not built tonight (later work packages):** the uploader (Upload is a disabled placeholder), AWS adapters,
-  `freeze-fixture`, `freeze-params`, sync xcorr, the minimal `/label` page, `gen_audio.py`, and Tier 1b (no ring, beeps, fog/night, service worker or Replay).
+- **Not built (later work packages):** Tier 1b (no ring, beeps in the warner, fog/night, service worker or Replay), the
+  `rebuild UPTO=` beat checks on AWS, `reset-demo`.
+- **Untested on real inputs:**
+  - sync, on a real dashcam file (HEVC `.mov` playback in the label page, AAC priming, loud thumps near the taps);
+  - `clips-local`, on a real Mac;
+  - the S3 presigned PUT from Safari;
+  - Step Functions running real Lambdas (moto can't).
+- **Sync thresholds are untuned defaults** (5 Hz high-pass, 10 Hz envelope, 0.12-0.8 s tap gap). The double tap's own
+  echo is not counted as the "next-best peak", or the 3× rule would refuse every clean double tap. See LEARNINGS.
+- **`GET /v1/runs/{id}` on AWS** returns a `console_url` containing the account ID. Decide whether to drop it.
+- **Review items left for you** (LEARNINGS, "NOT changed"):
+  - level 0 when there are too few still samples;
+  - `mount_moved` drives still create passes;
+  - the continuity check is stricter than §10.1;
+  - the warner re-arms a hazard after 400 m.
 - **`make clips-polly` is written but never run** (it needs your AWS profile). Its MP3 duration parser was tested only on
   hand-built frames. Until it runs, every warning uses browser speech and is labelled "placeholder voice".
 - **Detector decisions to review before the freeze** (in `docs/LEARNINGS.md`, and marked "overnight deviation" in SPEC
