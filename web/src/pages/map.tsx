@@ -111,7 +111,8 @@ export function popupHtml(p: HazardProps): string {
 /** The pin element: fill by grade, outline by state, glyph by class, arrow by heading. */
 export function pinElement(p: HazardProps): HTMLElement {
   const wrap = document.createElement('div');
-  wrap.style.cssText = 'position:relative;width:26px;height:26px;cursor:pointer';
+  // no inline `position`: maplibre's .maplibregl-marker class makes it absolute (inline relative would stack pins)
+  wrap.style.cssText = 'width:26px;height:26px;cursor:pointer';
   const fill = GRADE_COLOURS[p.grade != null ? String(p.grade) : 'none'] ?? GRADE_COLOURS.none;
   const confirmed = p.state === 'confirmed';
   const candidate = p.state === 'candidate' || p.state === 'retired';
@@ -141,7 +142,7 @@ export function addPins(map: MlMap, pts: HazardPoint[], showCandidates: boolean)
     if (!showCandidates && (h.p.state === 'candidate' || h.p.state === 'retired')) continue;
     const m = new Marker({ element: pinElement(h.p) })
       .setLngLat([h.lon, h.lat])
-      .setPopup(new Popup({ offset: 16, closeButton: true }).setHTML(popupHtml(h.p)))
+      .setPopup(new Popup({ offset: 16, closeButton: false }).setHTML(popupHtml(h.p)))
       .addTo(map);
     out.push(m);
   }

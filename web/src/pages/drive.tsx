@@ -62,7 +62,7 @@ export function WarnScreen({ screen, fill = 'viewport' }: { screen: Screen | nul
     <div style={{ fontSize: `9${H}`, fontWeight: 700, marginTop: `2${H}` }}>
       {screen.mode === 'at' ? 'NOW' : `${screen.distanceM} m`}
     </div>
-    <div style={{ fontSize: `5${H}`, fontWeight: 700, letterSpacing: '0.06em', marginTop: `1${H}` }}>⌒ {screen.label}</div>
+    <div style={{ fontSize: `min(5${H}, 7${W})`, fontWeight: 700, letterSpacing: '0.06em', marginTop: `1${H}`, whiteSpace: 'nowrap' }}>⌒ {screen.label}</div>
     {screen.stateWord && <div style={{ fontSize: `3.5${H}`, color: DIM }}>{screen.stateWord}</div>}
     <div style={{ fontSize: `3${H}`, color: DIM, marginTop: `2${H}` }}>
       you {screen.speedKmh == null ? '–' : Math.round(screen.speedKmh)} km/h
@@ -112,6 +112,7 @@ export function Drive() {
       acc_m: finiteOrNull(c.accuracy), t_ms: p.timestamp || Date.now(),
     };
     setStatus({ gpsAccM: fix.acc_m, speedKmh: fix.speed_mps == null ? null : fix.speed_mps * 3.6 });
+    setNote((n) => (n.startsWith('GPS:') ? '' : n)); // a fix arrived: clear a transient GPS error
     const w = warner.current;
     if (!w) return;
     const r = w.onFix(fix);
