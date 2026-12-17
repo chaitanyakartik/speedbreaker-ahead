@@ -1,0 +1,358 @@
+"""Framework-free API handlers (STACK-LOCAL §3.4, §7; Tier 1 rows only).
+
+`handle(method, path, query, headers, body) -> (status, headers, body_bytes)`. `query` is a dict of str -> str,
+`headers` a dict with any case keys, `body` bytes. Errors are `{"error": {"code", "message", ...}}`.
+Writes (PUT drive, chunk url, blob PUT, complete) need `x-sba-passcode` equal to `SBA_WRITE_PASSCODE`; with that env var
+empty every write is refused.
+
+Conventions pinned here (also in docs/LEARNINGS.md):
+- `GET /v1/hazards?bbox=minLon,minLat,maxLon,maxLat` (GeoJSON order); points are `[lon, lat]`.
+- `min_state` ranks retired < candidate < unconfirmed = fading < confirmed; default `candidate` (retired is hidden
+  unless `min_state=retired`). `s` and `state` are decayed to now (`now=<epoch ms>` overrides, for SIMULATED TIME).
+- `PUT /v1/drives/{id}` repeated with a different body updates the record but never the server-managed fields
+  (status, run_id, summary, quality, error) and answers 200.
+"""
+from __future__ import annotations
+
+import hmac
+import json
+import re
+import threading
+import time
+from pathlib import Path
+
+from sba import config
+from sba.core.model import drive_key, hazard_key, run_key, strip_keys
+from sba.core.severity.table import advised_for
+from sba.core.trust.count import STATE_RANK, read_state
+from sba.core.ulid import is_ulid
+from sba.pipeline import steps as S
+
+JSON = {"content-type": "application/json"}
+SERVER_FIELDS = ("status", "run_id", "summary", "quality", "error", "version")
+BLOB_RE = re.compile(r"^raw/([0-9A-HJKMNP-TV-Z]{26})/chunk-(\d{5})\.json\.gz$")
+MAX_BLOB_BYTES = 32 * 1024 * 1024  # a guard against a runaway client, not a measured chunk size
+
+_ports_lock = threading.Lock()
+_ports_cache: dict[tuple, object] = {}
+
+
+class ApiError(Exception):
+    def __init__(self, status: int, code: str, message: str, **extra):
+        super().__init__(message)
+        self.status, self.code, self.message, self.extra = status, code, message, extra
+
+
+def get_ports():
+    """Ports for the current environment (rebuilt when SBA_DATA_DIR / SBA_SQLITE_PATH / adapters change)."""
+    key = tuple(config.env(k) for k in ("SBA_DATA_DIR", "SBA_SQLITE_PATH", "SBA_STORAGE", "SBA_STORE",
+                                        "SBA_WORKFLOW", "SBA_WORKFLOW_SYNC", "SBA_PARAMS", "SBA_API_BASE"))
+    with _ports_lock:
+        if key not in _ports_cache:
+            _ports_cache[key] = config.make_ports()
+        return _ports_cache[key]
+
+
+def _now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+def _json(status: int, obj, extra_headers: dict | None = None):
+    return status, {**JSON, **(extra_headers or {})}, json.dumps(obj, allow_nan=False).encode()
+
+
+def _body_json(body: bytes) -> dict:
+    if not body:
+        return {}
+    try:
+        out = json.loads(body)
+    except ValueError as e:
+        raise ApiError(400, "bad_json", f"request body is not JSON: {e}") from None
+    if not isinstance(out, dict):
+        raise ApiError(400, "bad_json", "request body must be a JSON object")
+    return out
+
+
+def _require_write(headers: dict) -> None:
+    want = config.env("SBA_WRITE_PASSCODE")
+    if not want:
+        raise ApiError(403, "writes_disabled",
+                       "writes are disabled: set SBA_WRITE_PASSCODE in .env on the laptop and restart the API")
+    got = {k.lower(): v for k, v in headers.items()}.get("x-sba-passcode", "")
+    if not hmac.compare_digest(str(got).encode(), want.encode()):
+        raise ApiError(401, "bad_passcode", "missing or wrong x-sba-passcode header")
+
+
+def _drive_or_404(ports, drive_id: str) -> dict:
+    it = ports.store.get(*drive_key(drive_id))
+    if it is None:
+        raise ApiError(404, "not_found", f"unknown drive {drive_id}")
+    return it
+
+
+def _check_drive_id(drive_id: str) -> None:
+    if not is_ulid(drive_id):
+        raise ApiError(400, "bad_drive_id", "drive id must be a 26-character ULID")
+
+
+# ---------------- handlers ----------------
+def health(ports, **_):
+    wf = getattr(ports.workflow, "kind", config.env("SBA_WORKFLOW", "inproc"))
+    return _json(200, {"ok": True, "adapters": {"storage": config.env("SBA_STORAGE", "local"),
+                                                "store": config.env("SBA_STORE", "sqlite"), "workflow": wf},
+                       "params_version": ports.params.get("params_version"),
+                       "params_hash": ports.params.get("params_hash"), "git_sha": config.git_sha()})
+
+
+def get_config(ports, **_):
+    t = ports.params["trust"]
+    region = ports.params["pack"]["region"]
+    provider = config.env("VITE_MAP_PROVIDER", "osm")
+    return _json(200, {"map": {"provider": provider, "style_url": None,
+                               "tiles": ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"] if provider == "osm"
+                               else None,
+                               "attribution": "© OpenStreetMap contributors"},
+                       "pack_url": f"/packs/{region}/latest.json", "voice_manifest_url": "/voice/manifest.json",
+                       "thresholds": {"speak": t["speak"], "chime": t["chime"]}})
+
+
+def put_drive(ports, drive_id, headers, body, **_):
+    _require_write(headers)
+    _check_drive_id(drive_id)
+    rec = _body_json(body)
+    if rec.get("drive_id", drive_id) != drive_id:
+        raise ApiError(400, "drive_id_mismatch", "drive_id in the body differs from the path")
+    if rec.get("schema", "sba.drive/1") != "sba.drive/1":
+        raise ApiError(400, "bad_schema", "schema must be sba.drive/1")
+    rec = {k: v for k, v in rec.items() if k not in SERVER_FIELDS and k not in ("pk", "sk")}
+    rec["drive_id"] = drive_id
+    rec.setdefault("schema", "sba.drive/1")
+    pk, sk = drive_key(drive_id)
+    cur = ports.store.get(pk, sk)
+    out = {"drive_id": drive_id, "chunk_prefix": f"raw/{drive_id}/"}
+    if cur is None:
+        ports.storage.put_bytes(f"raw/{drive_id}/drive.json", json.dumps(rec).encode(), "application/json")
+        ports.store.update(pk, sk, set_={**rec, "status": "uploading"})
+        return _json(201, out)
+    if {k: v for k, v in strip_keys(cur).items() if k not in SERVER_FIELDS} != rec:
+        ports.storage.put_bytes(f"raw/{drive_id}/drive.json", json.dumps(rec).encode(), "application/json")
+        ports.store.update(pk, sk, set_=rec)
+    return _json(200, out)
+
+
+def chunk_url(ports, drive_id, seq, headers, body, **_):
+    _require_write(headers)
+    _check_drive_id(drive_id)
+    _drive_or_404(ports, drive_id)
+    req = _body_json(body)
+    ct = req.get("content_type") or "application/gzip"
+    return _json(200, ports.storage.presign_put(S.chunk_key(drive_id, int(seq)), ct))
+
+
+def put_blob(ports, key, headers, body, **_):
+    _require_write(headers)
+    m = BLOB_RE.match(key)
+    if not m:
+        raise ApiError(400, "bad_key", "only raw/<drive_id>/chunk-<seq:05>.json.gz can be uploaded")
+    _drive_or_404(ports, m.group(1))
+    if len(body) > MAX_BLOB_BYTES:
+        raise ApiError(413, "too_large", "chunk too large")
+    if body[:2] != b"\x1f\x8b":
+        raise ApiError(400, "not_gzip", "a chunk must be gzip")
+    ports.storage.put_bytes(key, body, "application/gzip")
+    return _json(200, {"ok": True, "key": key, "bytes": len(body)})
+
+
+def _running_runs(ports) -> list[str]:
+    out = []
+    for it in ports.store.scan_prefix("RUN#"):
+        if it.get("status") != "RUNNING":
+            continue
+        alive = getattr(ports.workflow, "is_running", None)
+        if alive is not None and not alive(it["run_id"]):
+            # left RUNNING by a process that stopped: never block uploads on it
+            ports.store.put({**it, "status": "FAILED", "error": "interrupted (the API process stopped mid-run)",
+                             "ended_at": _now_ms()})
+            S.set_drive(ports, it["drive_id"], status="failed", error="interrupted")
+            continue
+        out.append(it["run_id"])
+    return out
+
+
+def complete(ports, drive_id, headers, body, **_):
+    _require_write(headers)
+    _check_drive_id(drive_id)
+    drive = _drive_or_404(ports, drive_id)
+    req = _body_json(body)
+    n = req.get("n_chunks", drive.get("n_chunks"))
+    if not isinstance(n, int) or n < 1:
+        raise ApiError(400, "bad_n_chunks", "n_chunks must be a positive integer")
+    attempt = req.get("attempt", 1)
+    if not isinstance(attempt, int) or attempt < 1:
+        raise ApiError(400, "bad_attempt", "attempt must be a positive integer")
+    run_id = f"{drive_id}-a{attempt}"
+    kind = getattr(ports.workflow, "kind", "inproc")
+    if ports.store.get(*run_key(run_id)) is not None:  # idempotent retry of the same attempt
+        return _json(202, {"run_id": run_id, "workflow": kind, "console_url": None})
+    missing = S.missing_chunks(ports.storage, drive_id, n)
+    if missing:
+        raise ApiError(409, "missing_chunks", f"{len(missing)} chunk(s) not uploaded", missing=missing)
+    running = [r for r in _running_runs(ports) if r != run_id]
+    if running:
+        raise ApiError(409, "run_in_progress", f"run {running[0]} is still RUNNING; retry when it ends",
+                       run_id=running[0])
+    upd = {"n_chunks": n}
+    if req.get("ended_at") is not None:
+        upd["ended_at"] = req["ended_at"]
+    S.set_drive(ports, drive_id, **upd)
+    raw_key = f"raw/{drive_id}/drive.json"
+    if ports.storage.exists(raw_key):
+        rec = json.loads(ports.storage.get_bytes(raw_key))
+        if any(rec.get(k) != v for k, v in upd.items()):
+            rec.update(upd)
+            ports.storage.put_bytes(raw_key, json.dumps(rec).encode(), "application/json")
+    ports.workflow.start(run_id, {"drive_id": drive_id, "n_chunks": n})
+    return _json(202, {"run_id": run_id, "workflow": kind, "console_url": None})
+
+
+def get_drive(ports, drive_id, **_):
+    it = _drive_or_404(ports, drive_id)
+    sm = it.get("summary") or {}
+    q = it.get("quality") or {}
+    return _json(200, {"drive_id": drive_id, "status": it.get("status"), "run_id": it.get("run_id"),
+                       "error": it.get("error"), "provenance": it.get("provenance"),
+                       "quality": {"rate_hz": q.get("rate_hz"), "level": q.get("level"),
+                                   "gps_acc_p50": q.get("gps_acc_p50")},
+                       "summary": {"duration_s": sm.get("duration_s"), "detections": sm.get("detections"),
+                                   "hits": sm.get("hits"), "cleans": sm.get("cleans"),
+                                   "new_hazards": sm.get("new_hazards")}})
+
+
+def get_run(ports, run_id, **_):
+    st = ports.workflow.status(run_id)
+    if st.get("status") == "UNKNOWN":
+        raise ApiError(404, "not_found", f"unknown run {run_id}")
+    return _json(200, st)
+
+
+def _now_from(query) -> int:
+    v = query.get("now")
+    if v in (None, ""):
+        return _now_ms()
+    try:
+        return int(v)
+    except ValueError:
+        raise ApiError(400, "bad_now", "now must be epoch ms") from None
+
+
+def _hazard_view(hz: dict, now: int, params: dict) -> dict:
+    s, state = read_state(hz, now, params)
+    v, reason = advised_for(hz.get("severity"), state)
+    return {"s_now": s, "state_now": state, "advised_speed_kmh": v, "reason": reason}
+
+
+def list_hazards(ports, query, **_):
+    now = _now_from(query)
+    min_state = query.get("min_state") or "candidate"
+    if min_state not in STATE_RANK:
+        raise ApiError(400, "bad_min_state", f"min_state must be one of {sorted(STATE_RANK)}")
+    bbox = None
+    if query.get("bbox"):
+        try:
+            bbox = [float(x) for x in query["bbox"].split(",")]
+            assert len(bbox) == 4
+        except (ValueError, AssertionError):
+            raise ApiError(400, "bad_bbox", "bbox must be minLon,minLat,maxLon,maxLat") from None
+    feats = []
+    for hz in sorted(S.all_hazards(ports.store, ports.params["pack"]["region"]), key=lambda h: h["hazard_id"]):
+        if hz.get("status", "active") != "active":
+            continue
+        if bbox and not (bbox[0] <= hz["lon"] <= bbox[2] and bbox[1] <= hz["lat"] <= bbox[3]):
+            continue
+        view = _hazard_view(hz, now, ports.params)
+        if STATE_RANK[view["state_now"]] < STATE_RANK[min_state]:
+            continue
+        sev = hz.get("severity") or {}
+        feats.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": [hz["lon"], hz["lat"]]},
+                      "properties": {"id": hz["hazard_id"], "class": hz["class"], "grade": sev.get("grade"),
+                                     "advised_speed_kmh": view["advised_speed_kmh"], "s": round(view["s_now"], 4),
+                                     "state": view["state_now"], "n_hit": hz.get("n_hit", 0),
+                                     "n_clean": hz.get("n_clean", 0), "last_seen": hz.get("last_seen"),
+                                     "heading_deg": hz["heading_deg"], "provenance": hz.get("provenance")}})
+    return _json(200, {"type": "FeatureCollection", "features": feats, "now": now})
+
+
+def get_hazard(ports, hazard_id, query, **_):
+    parts = hazard_id.split("_")
+    if len(parts) != 3 or parts[0] != "hz":
+        raise ApiError(404, "not_found", f"unknown hazard {hazard_id}")
+    it = ports.store.get(*hazard_key(hazard_id))
+    if it is None:
+        raise ApiError(404, "not_found", f"unknown hazard {hazard_id}")
+    now = _now_from(query)
+    out = strip_keys(it)
+    view = _hazard_view(it, now, ports.params)
+    out["s_now"] = view["s_now"]
+    out["state_now"] = view["state_now"]
+    out["severity"] = {**(out.get("severity") or {}), "advised_speed_kmh": view["advised_speed_kmh"],
+                       "reason": view["reason"]}
+    out["passes"] = [strip_keys(p) for p in sorted(ports.store.query(f"HZ#{hazard_id}", "PASS#"),
+                                                   key=lambda p: (p["t_ms"], p["drive_id"], p["crossing_seq"]))]
+    return _json(200, out)
+
+
+def eval_latest(ports, **_):
+    it = ports.store.get("EVAL#latest", "META")
+    if it is None:
+        raise ApiError(404, "not_found", "no evaluation yet: run `make prove` on labelled real drives")
+    return _json(200, strip_keys(it))
+
+
+ROUTES = [
+    ("GET", re.compile(r"^/v1/health$"), health),
+    ("GET", re.compile(r"^/v1/config$"), get_config),
+    ("PUT", re.compile(r"^/v1/drives/(?P<drive_id>[^/]+)$"), put_drive),
+    ("POST", re.compile(r"^/v1/drives/(?P<drive_id>[^/]+)/chunks/(?P<seq>\d{1,5})/url$"), chunk_url),
+    ("POST", re.compile(r"^/v1/drives/(?P<drive_id>[^/]+)/complete$"), complete),
+    ("GET", re.compile(r"^/v1/drives/(?P<drive_id>[^/]+)$"), get_drive),
+    ("PUT", re.compile(r"^/v1/_blob/(?P<key>.+)$"), put_blob),
+    ("GET", re.compile(r"^/v1/runs/(?P<run_id>[^/]+)$"), get_run),
+    ("GET", re.compile(r"^/v1/hazards$"), list_hazards),
+    ("GET", re.compile(r"^/v1/hazards/(?P<hazard_id>[^/]+)$"), get_hazard),
+    ("GET", re.compile(r"^/v1/eval/latest$"), eval_latest),
+]
+
+
+def handle(method: str, path: str, query: dict | None = None, headers: dict | None = None, body: bytes = b"",
+           ports=None):
+    method = method.upper()
+    query = query or {}
+    headers = headers or {}
+    path = "/" + path.lstrip("/") if path else "/"
+    matched_path = False
+    for m, rx, fn in ROUTES:
+        g = rx.match(path)
+        if not g:
+            continue
+        matched_path = True
+        if m != method:
+            continue
+        try:
+            p = ports or get_ports()
+            return fn(p, **g.groupdict(), query=query, headers=headers, body=body or b"")
+        except ApiError as e:
+            return _json(e.status, {"error": {"code": e.code, "message": e.message, **e.extra}})
+    if matched_path:
+        return _json(405, {"error": {"code": "method_not_allowed", "message": f"{method} not allowed on {path}"}})
+    return _json(404, {"error": {"code": "not_found", "message": f"no route {method} {path}"}})
+
+
+def public_file(path: str) -> Path | None:
+    """The file under $SBA_DATA_DIR/public for a static `/packs/...` or `/voice/...` path, or None."""
+    if not path.startswith(("/packs/", "/voice/")):
+        return None
+    root = (config.data_dir() / "public").resolve()
+    f = (root / path.lstrip("/")).resolve()
+    if root not in f.parents or not f.is_file():
+        return None
+    return f
