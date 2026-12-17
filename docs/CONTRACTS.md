@@ -170,6 +170,7 @@ passenger-pad labels; a test checks the payloads. The video never reaches the AP
   FeatureCollection is accepted). Fixes outside get `lat`, `lon`, `speed_mps`, `heading_deg` = null; time, accuracy and
   the IMU are kept; arrays keep their length. `drive.json` loses the store fields (`status`, `summary`, …) and gains
   `fixture: {cropped_to, fixes_kept, fixes_nulled}`. Refuses: no polygon, a SIMULATED/non-real drive, a crop that keeps no
-  fix. A re-freeze needs `--force` and never touches `labels.csv`/`sync.json`. `tests/unit/test_freeze_fixture.py`
+  fix. A re-freeze needs `--force` and never touches `labels.csv`/`sync.json`; labels or a sync made before the
+  freeze (in `$SBA_DATA_DIR/labels/<id>/`) are copied in when the target has none. `tests/unit/test_freeze_fixture.py`
   checks every committed `data/drives/*/chunk-*.json.gz` against the polygon (and fails if chunks are committed
   without one).
