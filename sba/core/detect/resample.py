@@ -44,7 +44,9 @@ def assemble(chunks: list[dict]) -> tuple[dict, dict]:
         keep = np.concatenate([[True], np.diff(imu["t_mono_ms"]) > 0])
         imu = {k: v[keep] for k, v in imu.items()}
     tg = gps["t_epoch_ms"]
-    okg = np.isfinite(tg) & np.isfinite(gps["lat"]) & np.isfinite(gps["lon"])
+    # Fixes whose position was removed by the phone's privacy trim (SPEC §3.5) are KEPT: their speed is not a place
+    # and the slow/stationary masks need it. gps_on_grid() separates the position and speed timelines.
+    okg = np.isfinite(tg)
     og = np.argsort(tg[okg], kind="stable")
     gps = {k: v[okg][og] for k, v in gps.items()}
     if len(gps["t_epoch_ms"]):
@@ -201,13 +203,24 @@ def _moving_average(a: np.ndarray, n: int) -> np.ndarray:
 
 
 def gps_on_grid(gps: dict, fix_mono_ms: np.ndarray, t_grid_mono: np.ndarray, fs: float, p: dict) -> GpsGrid:
+    """GPS onto the IMU grid (SPEC §8.3). Positions come only from fixes that have one (accuracy ≤ acc_ok_m) and are
+    NaN wherever gps_ok is false (never held flat beyond the first/last fix). Speed also uses position-less fixes
+    (privacy-trimmed ones keep coords.speed), so a parked car in the trimmed 300 m reads 0 km/h and the slow and
+    stationary masks work there (overnight soak: before this, speed and position were held from the nearest kept
+    fix, and parked sync taps became detections with a position 160 m off)."""
     g = p["gps"]
     n = len(t_grid_mono)
     acc = gps["acc_m"]
-    accepted = np.isfinite(acc) & (acc <= g["acc_ok_m"])
+    acc_ok = np.isfinite(acc) & (acc <= g["acc_ok_m"])
+    has_pos = np.isfinite(gps["lat"]) & np.isfinite(gps["lon"])
+    accepted = acc_ok & has_pos
+    spd_only = acc_ok & ~has_pos & np.isfinite(gps["speed_mps"]) & (gps["speed_mps"] >= 0)
     if not accepted.any():
         nan = np.full(n, np.nan)
-        return GpsGrid(nan, nan.copy(), nan.copy(), np.zeros(n), nan.copy(), np.zeros(n), np.zeros(n, bool), [],
+        spg0 = np.zeros(n)
+        if spd_only.any():
+            spg0 = np.interp(t_grid_mono, fix_mono_ms[spd_only], gps["speed_mps"][spd_only])
+        return GpsGrid(nan, nan.copy(), nan.copy(), spg0, nan.copy(), np.zeros(n), np.zeros(n, bool), [],
                        (float("nan"), float("nan")))
     lat, lon = gps["lat"][accepted], gps["lon"][accepted]
     tf = fix_mono_ms[accepted]
@@ -217,7 +230,11 @@ def gps_on_grid(gps: dict, fix_mono_ms: np.ndarray, t_grid_mono: np.ndarray, fs:
     eg = np.interp(t_grid_mono, tf, e)
     ng = np.interp(t_grid_mono, tf, nn)
     latg, long_ = enu_inv(lat0, lon0, eg, ng)
-    spg = np.interp(t_grid_mono, tf, sp)
+    # speed timeline: positioned fixes (with derived speed) + position-less fixes that carry coords.speed
+    ts_all = np.concatenate([tf, fix_mono_ms[spd_only]])
+    sp_all = np.concatenate([sp, gps["speed_mps"][spd_only]])
+    o = np.argsort(ts_all, kind="stable")
+    spg = np.interp(t_grid_mono, ts_all[o], sp_all[o])
     hfin = np.isfinite(hd)
     if hfin.any():
         hr = np.radians(hd[hfin])
@@ -242,10 +259,14 @@ def gps_on_grid(gps: dict, fix_mono_ms: np.ndarray, t_grid_mono: np.ndarray, fs:
     else:
         dist = np.abs(t_grid_mono - tf[0])
     gps_ok = dist <= g["max_from_fix_s"] * 1000.0
+    latg = np.where(gps_ok, latg, np.nan)
+    long_ = np.where(gps_ok, long_, np.nan)
     # all fixes (accepted or not) for track.json, with filled speed/heading for accepted ones
     fixes = []
     k = 0
     for i in range(len(gps["t_epoch_ms"])):
+        if not has_pos[i]:
+            continue  # track.json lists positioned fixes only
         if accepted[i]:
             s_i, h_i = float(sp[k]), (float(hd[k]) if np.isfinite(hd[k]) else None)
             k += 1
