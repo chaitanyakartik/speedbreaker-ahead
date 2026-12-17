@@ -11,3 +11,17 @@ dist/
 data/raw/
 *.pem
 docs/_draft-*.md
+.sba-data/
+build/
+web/dist/
+infra/cdk.out/
+*.mp4
+*.mov
+*.sba.zip
+/raw/
+.pytest_cache/
+.ruff_cache/
+playwright-report/
+test-results/
+results/prove-sim/*.tmp
+*.egg-info/

@@ -1,0 +1,112 @@
+# Tier 1 contracts (the shapes every component shares)
+
+Status: written Dec 17 night by the overnight build (W1), before the components were built in parallel. It pins down
+the shapes that SPEC §14 and STACK-LOCAL §7 leave open. Where it repeats the SPEC, the SPEC wins; where it adds a detail
+(marked **ADDED**), this file is the source of truth and a line in `docs/LEARNINGS.md` says so.
+
+Units: time in epoch ms unless the name ends `_mono_ms`; distances m; speeds m/s (km/h only in `_kmh` fields);
+accelerations m/s². Every record carries `schema` and `provenance` (`real` | `open-data` | `SIMULATED`).
+
+## 1. Raw drive on disk (`raw/<drive_id>/`)
+```
+raw/<drive_id>/drive.json               SPEC §14.1 (sba.drive/1)
+raw/<drive_id>/chunk-00000.json.gz      SPEC §14.2 (sba.chunk/1), seq from 0, 5 digits
+raw/<drive_id>/chunk-00001.json.gz      ...
+```
+**Chunk JSON** (gzip). **ADDED:** the header fields `schema`, `drive_id`, `seq`, `t0_mono_ms`, `t1_mono_ms`.
+```json
+{"schema": "sba.chunk/1", "drive_id": "01J...", "seq": 0, "t0_mono_ms": 1234.5, "t1_mono_ms": 61234.5,
+ "imu": {"t_mono_ms": [], "ax": [], "ay": [], "az": [],
+         "lax": [] , "lay": [], "laz": [],
+         "gx": [], "gy": [], "gz": [], "interval_ms": []},
+ "gps": {"t_epoch_ms": [], "t_recv_mono_ms": [], "lat": [], "lon": [], "acc_m": [],
+         "speed_mps": [], "heading_deg": []}}
+```
+- `ax/ay/az` = `accelerationIncludingGravity` (m/s², the primary signal). `lax/lay/laz` = `acceleration` (nullable
+  per sample: `null` entries allowed; the whole array may be `null` if the device never sends it).
+- `gx, gy, gz` = rotation rate in deg/s, stored per SPEC §8.1 as `gz = alpha`, `gx = beta`, `gy = gamma`. Nullable like
+  `lax`.
+- `interval_ms` = `event.interval` as the browser reports it (some browsers have reported seconds; the recorder stores
+  it raw and the detector never trusts it, it measures the rate from `t_mono_ms` deltas).
+- GPS `speed_mps`/`heading_deg` entries may be `null`; negative speed is stored as `null`.
+- A chunk may hold zero GPS fixes. IMU and GPS arrays within one block are equal length.
+
+**`drive.json`** is SPEC §14.1. **ADDED** optional fields: `"simulated": true` on synthetic drives (with
+`"provenance": "SIMULATED"`, `"source": "synthetic"`), `"start_on_route": bool`, and `"imu_interval_ms_median"`.
+
+## 2. Exported drive: `<drive_id>.sba.zip` **ADDED**
+The phone's **Export drive** and `make import-drive ZIP=…` share this layout: the `raw/<drive_id>/` files at the zip
+root, no folders.
+```
+drive.json
+chunk-00000.json.gz
+chunk-00001.json.gz
+...
+```
+`import-drive` validates `drive.json` (schema, ULID-shaped `drive_id`), checks chunk `seq` continuity against
+`n_chunks`, writes the files under `raw/<drive_id>/` through the Storage port, and puts the Drive item with status
+`uploaded`. Re-importing the same zip is a no-op (same keys, same bytes).
+
+Sensor Logger exports go through `make import-sensorlogger ZIP=…`, which writes the same layout with
+`"source": "sensor_logger"`.
+
+## 3. Processed drive (`derived/<drive_id>/`)
+- `track.json`: `{"schema":"sba.track/1","drive_id","rate_hz","profile":"hi"|"lo","level":0|1,"orient_ok",
+  "mount_moved","imu_rate_hz_measured","t0_epoch_ms","fixes":[[t_epoch_ms, lat, lon, acc_m, speed_mps, heading_deg,
+  gps_ok, seg_break_before]]}` (1 Hz fixes after clock mapping; `speed_mps` and `heading_deg` filled in per SPEC §8.3).
+- `imu50.npz`: SPEC §14.3 columns (`t_ms` epoch, `a_v_hp`, `a_v_lf`, `w_yaw`, `speed_mps`, `dvdt_mps2`, `lat`, `lon`,
+  `heading_deg`, `mask` bits: 1 gps_ok, 2 orient_ok, 4 turn, 8 braking, 16 slow, 32 interp, 64 segment_break).
+- `detections.json`: a list of SPEC §14.4 records (Tier 1 fields only; `snapped_*`, `seg_id`, `chainage_m` null).
+  `class` ∈ `breaker` | `bump_unknown` | `bump` (level 0) | `rumble` | `rough_stretch`. Only `breaker`,
+  `bump_unknown` and `bump` can become hazards, and only with `gps_ok`.
+
+## 4. Store items (SQLite table `items(pk, sk, data)`; STACK-LOCAL §4.2)
+- Hazard `CELL#<gh6>` / `HZ#<id>`: SPEC §14.6 Tier 1 shape. **ADDED:** `members`: list of
+  `{"det_id","drive_id","lat","lon","heading_deg","class","t_ms"}` (positions for the median; Tier 1 has no chainage).
+  `s`, `t_last`, `half_life_d`, `state`, `ever_confirmed`, `n_hit`, `n_clean`, `n_neutral`, `severity` as SPEC §11.7.
+- Pass `HZ#<id>` / `PASS#<drive_id>#<seq:03>`: SPEC §14.5 Tier 1 shape (`s_before`, `s_after`, no `w`/`llr`).
+- Drive `DRIVE#<id>` / `META`: the drive.json plus `status` and `summary`.
+- Run `RUN#<run_id>` / `META`: `{"run_id","drive_id","status","steps":[{"name","status","ms","summary"}]}`.
+- Region `REGION#blr` / `CELL#<gh6>`: `{}`.
+
+**Hazard IDs are deterministic** (**ADDED**): `hz_<gh6>_<ulid>`, where the ULID's 48-bit time is the creating
+detection's `t_ms` and its 80 random bits are the first 10 bytes of `sha256(det_id)`. A rebuild therefore gives the
+same IDs whatever the processing order.
+
+## 5. Pack (`pub/packs/blr/latest.json`, served at `/packs/blr/latest.json`)
+SPEC §14.7 Tier 1 shape:
+```json
+{"schema": "sba.pack/1", "version": "<generated_at>-<sha8>", "params_version": "p1-default",
+ "generated_at": "2026-12-18T01:02:03Z", "provenance": "real" ,
+ "thresholds": {"speak": 1.5, "chime": 0.5},
+ "hazards": [{"id": "hz_...", "t": "breaker", "lat": 12.97, "lon": 77.59, "hd": 184,
+              "sev": 2, "v": 15, "s": 2.0, "tl": 1797620000000, "H": 120, "ec": true, "n": 2,
+              "st": "confirmed"}],
+ "coverage": []}
+```
+- `v` is null when no number may be spoken. `st` (**ADDED**) is the state at build time, for display only; the phone
+  recomputes it from `s`, `tl`, `H`, `ec` and its own clock (SPEC §10.8).
+- `provenance` (**ADDED**) is `SIMULATED` if any hazard came from a simulated drive; the UI then shows SIMULATED.
+- Retired hazards are left out.
+
+## 6. Voice manifest (`pub/voice/manifest.json`, served at `/voice/manifest.json`)
+STACK-LOCAL §3.3: `{"schema":"sba.voice/1","engine":"polly-neural"|"macos-say","clips":[{"id","language","text",
+"voice","engine","duration_ms","bytes","sha256","file","mime"}]}`. **Clip IDs (ADDED):**
+`a_<d>_<s>` (group A), `b_<s>`, `d_<name>` (`warnings_on`, `no_data`, `gps_weak`, `gps_back`, `pack_old`,
+`rec_started`, `rec_saved`), `e_<d>`, `f_<s>`, `f_slow`, `g_<d>`, `g_ahead`; English ids carry no language prefix, the
+file is `voice/en-IN/<id>.mp3`. Until clips exist the phone falls back to browser speech synthesis with the same text,
+labelled "placeholder voice".
+
+## 7. The "ahead" test vectors (`tests/vectors/ahead.json`)
+```json
+{"cases": [{"name": "...", "car": {"lat":..,"lon":..,"course_deg":..,"speed_mps":..},
+            "hazard": {"lat":..,"lon":..,"hd":..,"state":"confirmed"},
+            "expect": {"ahead": true, "along_m": 120.0, "cross_m": 3.0}}]}
+```
+`along_m`/`cross_m` are checked to ±0.5 m, only when `ahead` is true. Python (`sba/core/ahead.py`) and TypeScript
+(`web/src/lib/ahead.ts`) both run every case. Distances use a local equirectangular projection around the car
+(R = 6371008.8 m), which is exact enough within 350 m.
+
+## 8. API
+Exactly STACK-LOCAL §7. The local server also serves the public namespace as static files at `/packs/*` and
+`/voice/*` (**ADDED**), so Vite can proxy `/v1`, `/packs` and `/voice` to one place.

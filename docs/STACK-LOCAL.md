@@ -5,6 +5,9 @@ Status: v3, Dec 17, 23:00 IST: tagged by **build tier** (SPEC.md, "Build tiers")
 `docs/AWS-MIGRATION.md`, so moving to AWS swaps adapters and never touches the maths. UNVERIFIED marks a fact that was
 not checked at the source.
 
+The shapes shared between components (chunk header, the `.sba.zip` export, store items, the pack, clip IDs) are pinned
+in `docs/CONTRACTS.md` (added by the overnight build).
+
 ---
 
 ## 0. Design rules (they decide everything below)

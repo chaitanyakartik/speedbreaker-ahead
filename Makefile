@@ -1,0 +1,90 @@
+# Speed-Breaker Ahead: one entry point (STACK-LOCAL §9.3). Portable make (works with macOS's make 3.81).
+# Everything here runs with no network beyond setup, and with no AWS, unless the target says "AWS".
+SHELL := /bin/bash
+# .env is read by sba/config.py (Python) and vite.config.ts (web); make only needs three values from it.
+envval = $(shell test -f .env && grep -E '^$(1)=' .env | tail -1 | sed -e 's/^[^=]*=//' -e 's/[[:space:]]*\#.*$$//' -e 's/[[:space:]]*$$//')
+PY      := uv run --python 3.12
+SBA     := $(PY) python -m
+PORT_API := $(or $(call envval,SBA_PORT_API),8731)
+PORT_WEB := $(or $(call envval,SBA_PORT_WEB),8732)
+SBA_NGROK_DOMAIN := $(or $(SBA_NGROK_DOMAIN),$(call envval,SBA_NGROK_DOMAIN))
+SBA_DATA_DIR := $(or $(call envval,SBA_DATA_DIR),./.sba-data)
+
+.PHONY: help setup dev api web tunnel preview web-build test test-py test-web e2e prove prove-sim process rebuild \
+        import-drive import-sensorlogger synth freeze-params secrets-scan clips-polly synth-cdk bundle clean-data
+
+help:
+	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | sort
+
+setup: ## Toolchain and dependencies (uv + Python 3.12, npm ci in web/)
+	uv python install 3.12
+	uv sync --extra api --extra eval
+	cd web && npm ci
+	@command -v ngrok >/dev/null || echo "NOTE: ngrok not found (brew install ngrok) - needed only to open the app on the phone"
+	@test -f .env || echo "NOTE: cp .env.example .env and fill SBA_PORT_API, SBA_PORT_WEB, SBA_NGROK_DOMAIN, SBA_WRITE_PASSCODE"
+
+api: ## Local API (FastAPI) on $SBA_PORT_API
+	$(PY) uvicorn sba.api.local_server:app --host 0.0.0.0 --port $(PORT_API)
+
+web: ## Vite dev server on $SBA_PORT_WEB (proxies /v1, /packs, /voice to the API); laptop only
+	cd web && npx vite --port $(PORT_WEB)
+
+dev: ## API + Vite dev together (Ctrl-C stops both)
+	@trap 'kill 0' INT TERM; $(MAKE) api & $(MAKE) web & wait
+
+web-build: ## Build the PWA into web/dist
+	cd web && npm run build
+
+preview: web-build ## The BUILT app + API: the only thing the phone loads (run `make tunnel` in a second terminal)
+	@trap 'kill 0' INT TERM; $(MAKE) api & (cd web && npx vite preview --port $(PORT_WEB)) & wait
+
+tunnel: ## ngrok on the stable dev domain -> the web port
+	@test -n "$(SBA_NGROK_DOMAIN)" || (echo "set SBA_NGROK_DOMAIN in .env" && exit 1)
+	ngrok http --url=$(SBA_NGROK_DOMAIN) $(PORT_WEB)
+
+test: test-py test-web ## All unit + contract tests (no network, no AWS)
+
+test-py:
+	$(PY) pytest tests
+
+test-web:
+	cd web && npx vitest run
+
+e2e: ## A SIMULATED drive through import -> detect -> merge -> publish
+	$(PY) pytest tests/e2e -q
+
+prove: ## The proof on REAL labelled test drives only (SPEC §13.6); refuses simulated drives
+	$(SBA) sba.eval.prove $(if $(DRIVE),--drive $(DRIVE),)
+
+prove-sim: ## Synthetic plumbing check, labelled SIMULATED, never quoted as accuracy -> results/prove-sim/
+	$(SBA) sba.eval.prove_sim
+
+process: ## Run the pipeline for one imported drive: make process DRIVE=<drive_id>
+	@test -n "$(DRIVE)" || (echo "usage: make process DRIVE=<drive_id>" && exit 1)
+	$(SBA) sba.pipeline.cli process $(DRIVE)
+
+rebuild: ## Deterministic rebuild of hazards, passes and pack (make rebuild UPTO=<drive_id> to stop early)
+	$(SBA) sba.pipeline.cli rebuild $(if $(UPTO),--upto $(UPTO),)
+
+import-drive: ## Ingest a phone export: make import-drive ZIP=path/to/<id>.sba.zip
+	@test -n "$(ZIP)" || (echo "usage: make import-drive ZIP=<file.sba.zip>" && exit 1)
+	$(PY) python tools/import_drive.py "$(ZIP)"
+
+import-sensorlogger: ## Convert a Sensor Logger export: make import-sensorlogger ZIP=path/to/export.zip
+	@test -n "$(ZIP)" || (echo "usage: make import-sensorlogger ZIP=<export.zip>" && exit 1)
+	$(PY) python tools/import_sensorlogger.py "$(ZIP)"
+
+synth: ## Write a SIMULATED drive into the local store (refused by `make prove`)
+	$(PY) python tools/synth_drive.py
+
+secrets-scan: ## gitleaks over the tree and the whole history
+	gitleaks detect --source . --config .gitleaks.toml --redact --verbose
+
+clips-polly: ## AWS (owner runs): the 53 English clips with Amazon Polly, profile winterhacks
+	AWS_PROFILE=winterhacks AWS_REGION=ap-south-1 $(PY) --with boto3 python tools/clips_polly.py
+
+synth-cdk: ## `cdk synth` only. Never deploys. Needs no AWS credentials.
+	cd infra && npx cdk synth --quiet
+
+clean-data: ## Delete the local store (.sba-data/). Asks first.
+	@read -p "Delete $(SBA_DATA_DIR)? [y/N] " a && [ "$$a" = y ] && rm -rf $(SBA_DATA_DIR)

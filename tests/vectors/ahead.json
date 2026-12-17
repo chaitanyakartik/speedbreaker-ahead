@@ -1,0 +1,385 @@
+{
+ "_note": "Shared by pytest (sba/core/ahead.py) and vitest (web/src/lib/ahead.ts). Geometry: docs/CONTRACTS.md 7.",
+ "cases": [
+  {
+   "name": "straight ahead 120 m, same heading",
+   "car": {
+    "lat": 12.9716,
+    "lon": 77.5946,
+    "course_deg": 0,
+    "speed_mps": 8.0
+   },
+   "hazard": {
+    "lat": 12.97267918,
+    "lon": 77.5946,
+    "hd": 0,
+    "state": "confirmed"
+   },
+   "expect": {
+    "ahead": true,
+    "along_m": 120.0,
+    "cross_m": 0.0
+   }
+  },
+  {
+   "name": "ahead 120 m, 3 m right, heading 10 deg off",
+   "car": {
+    "lat": 12.9716,
+    "lon": 77.5946,
+    "course_deg": 0,
+    "speed_mps": 8.0
+   },
+   "hazard": {
+    "lat": 12.97267918,
+    "lon": 77.59462769,
+    "hd": 10,
+    "state": "confirmed"
+   },
+   "expect": {
+    "ahead": true,
+    "along_m": 120.0,
+    "cross_m": 3.0
+   }
+  },
+  {
+   "name": "opposite carriageway: 8 m right, heading 180",
+   "car": {
+    "lat": 12.9716,
+    "lon": 77.5946,
+    "course_deg": 0,
+    "speed_mps": 8.0
+   },
+   "hazard": {
+    "lat": 12.97267918,
+    "lon": 77.59467383,
+    "hd": 180,
+    "state": "confirmed"
+   },
+   "expect": {
+    "ahead": false
+   }
+  },
+  {
+   "name": "parallel service lane 20 m right, same heading (SPEC 7.3 cross <= 25 m lets it through; see LEARNINGS)",
+   "car": {
+    "lat": 12.9716,
+    "lon": 77.5946,
+    "course_deg": 0,
+    "speed_mps": 8.0
+   },
+   "hazard": {
+    "lat": 12.97249932,
+    "lon": 77.59478457,
+    "hd": 0,
+    "state": "confirmed"
+   },
+   "expect": {
+    "ahead": true,
+    "along_m": 100.0,
+    "cross_m": 20.0
+   }
+  },
+  {
+   "name": "off to the side 30 m",
+   "car": {
+    "lat": 12.9716,
+    "lon": 77.5946,
+    "course_deg": 0,
+    "speed_mps": 8.0
+   },
+   "hazard": {
+    "lat": 12.97249932,
+    "lon": 77.59487686,
+    "hd": 0,
+    "state": "confirmed"
+   },
+   "expect": {
+    "ahead": false
+   }
+  },
+  {
+   "name": "behind the car 50 m",
+   "car": {
+    "lat": 12.9716,
+    "lon": 77.5946,
+    "course_deg": 0,
+    "speed_mps": 8.0
+   },
+   "hazard": {
+    "lat": 12.97115034,
+    "lon": 77.5946,
+    "hd": 0,
+    "state": "confirmed"
+   },
+   "expect": {
+    "ahead": false
+   }
+  },
+  {
+   "name": "too far: 400 m",
+   "car": {
+    "lat": 12.9716,
+    "lon": 77.5946,
+    "course_deg": 0,
+    "speed_mps": 8.0
+   },
+   "hazard": {
+    "lat": 12.97519728,
+    "lon": 77.5946,
+    "hd": 0,
+    "state": "confirmed"
+   },
+   "expect": {
+    "ahead": false
+   }
+  },
+  {
+   "name": "edge: 350 m is in",
+   "car": {
+    "lat": 12.9716,
+    "lon": 77.5946,
+    "course_deg": 0,
+    "speed_mps": 8.0
+   },
+   "hazard": {
+    "lat": 12.97474672,
+    "lon": 77.5946,
+    "hd": 0,
+    "state": "confirmed"
+   },
+   "expect": {
+    "ahead": true,
+    "along_m": 349.9,
+    "cross_m": 0.0
+   }
+  },
+  {
+   "name": "heading wrap: course 359, hazard 1",
+   "car": {
+    "lat": 12.9716,
+    "lon": 77.5946,
+    "course_deg": 359,
+    "speed_mps": 8.0
+   },
+   "hazard": {
+    "lat": 12.97294898,
+    "lon": 77.59458154,
+    "hd": 1,
+    "state": "confirmed"
+   },
+   "expect": {
+    "ahead": true,
+    "along_m": 150.01,
+    "cross_m": 0.62
+   }
+  },
+  {
+   "name": "heading wrap: course 1, hazard 359",
+   "car": {
+    "lat": 12.9716,
+    "lon": 77.5946,
+    "course_deg": 1,
+    "speed_mps": 8.0
+   },
+   "hazard": {
+    "lat": 12.97294898,
+    "lon": 77.59461846,
+    "hd": 359,
+    "state": "confirmed"
+   },
+   "expect": {
+    "ahead": true,
+    "along_m": 150.01,
+    "cross_m": 0.62
+   }
+  },
+  {
+   "name": "heading 50 deg off",
+   "car": {
+    "lat": 12.9716,
+    "lon": 77.5946,
+    "course_deg": 0,
+    "speed_mps": 8.0
+   },
+   "hazard": {
+    "lat": 12.97249932,
+    "lon": 77.5946,
+    "hd": 50,
+    "state": "confirmed"
+   },
+   "expect": {
+    "ahead": false
+   }
+  },
+  {
+   "name": "junction cross traffic: heading 90 off",
+   "car": {
+    "lat": 12.9716,
+    "lon": 77.5946,
+    "course_deg": 0,
+    "speed_mps": 8.0
+   },
+   "hazard": {
+    "lat": 12.97213959,
+    "lon": 77.5946,
+    "hd": 90,
+    "state": "confirmed"
+   },
+   "expect": {
+    "ahead": false
+   }
+  },
+  {
+   "name": "east-bound car, hazard 200 m east",
+   "car": {
+    "lat": 12.9716,
+    "lon": 77.5946,
+    "course_deg": 90,
+    "speed_mps": 8.0
+   },
+   "hazard": {
+    "lat": 12.97160899,
+    "lon": 77.59644574,
+    "hd": 92,
+    "state": "confirmed"
+   },
+   "expect": {
+    "ahead": true,
+    "along_m": 200.0,
+    "cross_m": 1.0
+   }
+  },
+  {
+   "name": "stationary car (course held from last good fix)",
+   "car": {
+    "lat": 12.9716,
+    "lon": 77.5946,
+    "course_deg": 0,
+    "speed_mps": 0.0
+   },
+   "hazard": {
+    "lat": 12.97231946,
+    "lon": 77.5946,
+    "hd": 0,
+    "state": "confirmed"
+   },
+   "expect": {
+    "ahead": true,
+    "along_m": 80.0,
+    "cross_m": 0.0
+   }
+  },
+  {
+   "name": "reversing: GPS course 180, hazard in front of the bonnet with heading 0",
+   "car": {
+    "lat": 12.9716,
+    "lon": 77.5946,
+    "course_deg": 180,
+    "speed_mps": 8.0
+   },
+   "hazard": {
+    "lat": 12.97195973,
+    "lon": 77.5946,
+    "hd": 0,
+    "state": "confirmed"
+   },
+   "expect": {
+    "ahead": false
+   }
+  },
+  {
+   "name": "candidate state never warns",
+   "car": {
+    "lat": 12.9716,
+    "lon": 77.5946,
+    "course_deg": 0,
+    "speed_mps": 8.0
+   },
+   "hazard": {
+    "lat": 12.97267918,
+    "lon": 77.5946,
+    "hd": 0,
+    "state": "candidate"
+   },
+   "expect": {
+    "ahead": false
+   }
+  },
+  {
+   "name": "retired state never warns",
+   "car": {
+    "lat": 12.9716,
+    "lon": 77.5946,
+    "course_deg": 0,
+    "speed_mps": 8.0
+   },
+   "hazard": {
+    "lat": 12.97267918,
+    "lon": 77.5946,
+    "hd": 0,
+    "state": "retired"
+   },
+   "expect": {
+    "ahead": false
+   }
+  },
+  {
+   "name": "unconfirmed warns (chime)",
+   "car": {
+    "lat": 12.9716,
+    "lon": 77.5946,
+    "course_deg": 0,
+    "speed_mps": 8.0
+   },
+   "hazard": {
+    "lat": 12.97267918,
+    "lon": 77.5946,
+    "hd": 0,
+    "state": "unconfirmed"
+   },
+   "expect": {
+    "ahead": true,
+    "along_m": 120.0,
+    "cross_m": 0.0
+   }
+  },
+  {
+   "name": "fading warns (chime)",
+   "car": {
+    "lat": 12.9716,
+    "lon": 77.5946,
+    "course_deg": 0,
+    "speed_mps": 8.0
+   },
+   "hazard": {
+    "lat": 12.97267918,
+    "lon": 77.5946,
+    "hd": 0,
+    "state": "fading"
+   },
+   "expect": {
+    "ahead": true,
+    "along_m": 120.0,
+    "cross_m": 0.0
+   }
+  },
+  {
+   "name": "hazard exactly at the car (along 0) is not ahead",
+   "car": {
+    "lat": 12.9716,
+    "lon": 77.5946,
+    "course_deg": 0,
+    "speed_mps": 8.0
+   },
+   "hazard": {
+    "lat": 12.9716,
+    "lon": 77.5946,
+    "hd": 0,
+    "state": "confirmed"
+   },
+   "expect": {
+    "ahead": false
+   }
+  }
+ ]
+}

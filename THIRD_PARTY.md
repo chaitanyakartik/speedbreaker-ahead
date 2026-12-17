@@ -1,0 +1,39 @@
+# Third-party code, data and assets
+
+Licences were taken from each package's own metadata when added (re-read at the project's page before submitting;
+STACK-LOCAL §13).
+
+## Code: web (`web/package.json`)
+| package | licence | use |
+|---|---|---|
+| Preact | MIT | UI |
+| MapLibre GL JS | BSD-3-Clause | the Map page |
+| fflate | MIT | zipping an exported drive on the phone |
+| Vite, @preact/preset-vite | MIT | build |
+| TypeScript | Apache-2.0 | build |
+| Vitest | MIT | tests |
+
+## Code: Python (`pyproject.toml`)
+| package | licence | use |
+|---|---|---|
+| numpy | BSD-3-Clause | detector |
+| scipy | BSD-3-Clause | filters |
+| FastAPI | MIT | local API shell |
+| uvicorn | BSD-3-Clause | local API server |
+| pandas | BSD-3-Clause | eval tools (laptop only) |
+| pyarrow | Apache-2.0 | eval tools (laptop only) |
+| pytest | MIT | tests |
+| hypothesis | MPL-2.0 | tests |
+| httpx | BSD-3-Clause | API tests |
+| aws-cdk-lib, constructs | Apache-2.0 | `infra/` (synth only so far) |
+
+## Map data
+- OpenStreetMap tile server (Tier 1 base map): data © OpenStreetMap contributors, ODbL. The attribution is shown on the
+  map at all times. Use is subject to the OSM tile usage policy (UNVERIFIED: re-read before any public deploy).
+
+## Icons and audio
+- The app icon (`web/public/icon.svg`) and map glyphs: made by us.
+- Placeholder voice: the browser's own speech synthesis, until the Amazon Polly clips are rendered (`make clips-polly`).
+
+## Standards, methods and statistics
+- IRC:99-2018 Tables 3.1 and 3.2: cited as the basis of the comfort line J* = 3.0 m/s² (SPEC §11.3). Not redistributed.

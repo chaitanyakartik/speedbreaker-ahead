@@ -1,0 +1,145 @@
+{
+  "params_version": "p1-default",
+  "_note": "Every value is a SPEC DEFAULT (docs/SPEC.md section in each key's comment). Tuned on the dev drive D1, then frozen into frozen.json by `make freeze-params`. Never edit after the freeze.",
+  "resample": {
+    "_spec": "SPEC 8.3",
+    "rate_hi_hz": 50,
+    "rate_lo_hz": 25,
+    "profile_hi_min_hz": 45,
+    "profile_lo_min_hz": 25,
+    "gap_interp_ms": 100,
+    "gap_break_ms": 500
+  },
+  "gps": {
+    "_spec": "SPEC 8.3",
+    "acc_ok_m": 30,
+    "max_from_fix_s": 3.0,
+    "heading_min_speed_mps": 2.0,
+    "heading_disp_window_s": 3.0,
+    "heading_disp_min_m": 5.0,
+    "dvdt_half_window_s": 1.0,
+    "dvdt_smooth_s": 1.0
+  },
+  "orient": {
+    "_spec": "SPEC 8.4 (Tier 1 rigid mount)",
+    "still_dvdt_mps2": 0.5,
+    "still_yaw_dps": 5.0,
+    "mount_moved_deg": 10.0,
+    "mount_check_window_s": 10.0
+  },
+  "filters": {
+    "_spec": "SPEC 8.4",
+    "bp_low_hz": 0.5,
+    "bp_high_hz": 20.0,
+    "bp_order": 4,
+    "lf_hz": 2.0
+  },
+  "masks": {
+    "_spec": "SPEC 8.5",
+    "slow_kmh": 8.0,
+    "turn_yaw_dps": 15.0,
+    "turn_heading_deg": 20.0,
+    "turn_heading_window_s": 2.0,
+    "turn_thresh_mult": 1.5,
+    "brake_dvdt_mps2": 2.5,
+    "brake_window_s": 1.0,
+    "brake_hf_hz": 3.0,
+    "brake_hf_min_frac": 0.30,
+    "stationary_mps": 1.0,
+    "stationary_s": 5.0
+  },
+  "events": {
+    "_spec": "SPEC 8.6",
+    "bg_window_s": 30.0,
+    "bg_exclude_last_s": 2.0,
+    "bg_update_s": 1.0,
+    "T_min_mps2": 1.2,
+    "k_sigma": 4.0,
+    "pad_s": 0.5,
+    "merge_min_s": 0.6,
+    "merge_wb_mult": 1.3,
+    "rough_max_s": 3.0,
+    "front_wb_mult": 0.6,
+    "hf_hz": 8.0,
+    "rumble_min_triggers": 3,
+    "rumble_spacing_m": [0.3, 1.5]
+  },
+  "classify": {
+    "_spec": "SPEC 8.7 rules v1, level 1",
+    "breaker_min_len_m": 1.0,
+    "breaker_max_hf_frac": 0.35
+  },
+  "vehicles": {
+    "_spec": "SPEC 8.6 k_thresh, 8.8 wheelbase",
+    "car": {"k_thresh": 1.0, "wheelbase_m": 2.45},
+    "auto": {"k_thresh": 1.2, "wheelbase_m": 2.0},
+    "two-wheeler": {"k_thresh": 1.5, "wheelbase_m": 1.3}
+  },
+  "mounts": {
+    "_spec": "SPEC 8.8",
+    "rigid": 1.0, "seat": 0.5, "hand": 0.0, "unknown": 0.0
+  },
+  "cluster": {
+    "_spec": "SPEC 9.3, 9.4 Tier 1",
+    "radius_m": 15.0,
+    "same_dir_deg": 45.0,
+    "opposite_dir_deg": 135.0
+  },
+  "passes": {
+    "_spec": "SPEC 10.1 Tier 1",
+    "max_lateral_m": 12.0,
+    "hit_radius_m": 15.0,
+    "clean_min_kmh": 12.0,
+    "clean_max_gps_acc_m": 15.0,
+    "continuity_s": 3.0,
+    "hit_time_window_s": 5.0
+  },
+  "trust": {
+    "_spec": "SPEC 10.8 Tier 1 count score",
+    "half_life_d": 120,
+    "s_max": 4,
+    "s_min": -2,
+    "speak": 1.5,
+    "chime": 0.5,
+    "retire_s": -1.5,
+    "retire_min_clean": 3
+  },
+  "severity": {
+    "_spec": "SPEC 11.7 Tier 1 table",
+    "v_ref_kmh": 20.0,
+    "gamma": 1.0,
+    "hit_speed_kmh": [10.0, 40.0],
+    "J_star": 3.0,
+    "grade2_mult": 1.0,
+    "grade3_mult": 1.6,
+    "advised_by_grade": {"1": 25, "2": 15, "3": 10},
+    "min_hits_for_number": 2
+  },
+  "ahead": {
+    "_spec": "SPEC 7.3",
+    "max_along_m": 350.0,
+    "max_cross_m": 25.0,
+    "max_heading_deg": 45.0,
+    "min_course_kmh": 5.0
+  },
+  "timing": {
+    "_spec": "SPEC 7.2",
+    "t_react_day_s": 1.5,
+    "t_react_fog_s": 2.5,
+    "t_clip_default_s": 3.0,
+    "t_gps_s": 1.0,
+    "decel_mps2": 2.0,
+    "margin_m": 10.0,
+    "bands_m": [100, 150, 200, 300],
+    "no_advice_vs_kmh": 15,
+    "reminder_m": 50,
+    "reminder_over_kmh": 5,
+    "late_sight_m": 100,
+    "beeps_only_m": 30,
+    "at_hazard_m": 15
+  },
+  "pack": {
+    "_spec": "SPEC 14.7",
+    "region": "blr"
+  }
+}
