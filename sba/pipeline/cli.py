@@ -51,8 +51,16 @@ def cmd_process(ports, drive_id: str) -> int:
 def cmd_rebuild(ports, upto: str | None) -> int:
     from sba.pipeline.rebuild import rebuild
 
-    r = rebuild(ports, upto=upto)
+    try:
+        r = rebuild(ports, upto=upto)
+    except ValueError as e:
+        print(f"rebuild refused: {e}", file=sys.stderr)
+        return 1
     print(f"rebuild over {len(r['drives'])} done drives{' up to ' + upto if upto else ''}:")
+    if r.get("redetected"):
+        print(f"  re-detected with the current params ({ports.params.get('params_hash')}): {len(r['redetected'])} drive(s)")
+    for i, st in r.get("not_done") or []:
+        print(f"  NOT included (status {st}): {i}  -> make process DRIVE={i}")
     print(f"  hazards: {r['hazards']}  passes: {r['passes']}")
     print(f"  pack: {_pack_path(r['pack_key'])} (version {r['pack_version']})")
     return 0

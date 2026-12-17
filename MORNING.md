@@ -80,7 +80,7 @@ make prove DRIVE=<id>                                # prints this lap's TP/FP/F
 make tune                                            # D1 sweep of k_sigma / T_min / braking rule + suggested grade cuts
 # copy sba/params/default.json to tuned.json, set the chosen values by hand, then:
 make freeze-params PARAMS=tuned.json VERSION=p2-frozen   # prints the hash + the exact LEARNINGS line to paste
-#   then set SBA_PARAMS=sba/params/frozen.json in .env, make rebuild, make prove
+#   then set SBA_PARAMS=sba/params/frozen.json in .env, make rebuild (re-detects every drive made with other params), make prove
 ```
 - **Uploader:** Upload works from My drives, with resume, retries and a passcode card. "Upload automatically" is OFF by
   default, so Friday still uses Export + AirDrop.
@@ -166,7 +166,8 @@ make tunnel               # terminal 2: ngrok http --url=$SBA_NGROK_DOMAIN 8732
 - **Run Sensor Logger in parallel as insurance** (SPEC §5.1). Its importer is untested on a real export, so send me (or
   the morning agent) one real export and expect a small fix-up.
 
-**After the laps:** export and import every lap, then `make process DRIVE=<id>` for each, or `make rebuild`. Then:
+**After the laps:** export and import every lap, then `make process DRIVE=<id>` for each, **then** `make rebuild`
+(it refuses if no drive has been processed yet). Then:
 - `/map` on the laptop shows the pins.
 - `/drive` on the phone, or `/demo` with a lap's `.sba.zip` dropped in, plays the warnings.
 

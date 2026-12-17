@@ -46,15 +46,30 @@ def _bbox(track: dict):
     return min(lats) - dlat, max(lats) + dlat, min(lons) - dlon, max(lons) + dlon
 
 
-def rebuild(ports, upto: str | None = None, now_ms: int | None = None) -> dict:
+def rebuild(ports, upto: str | None = None, now_ms: int | None = None, redetect: str = "stale") -> dict:
+    """redetect: "stale" (default: re-run detect where the saved detections were made with other params), "always",
+    or "never"."""
     P = ports.params
     store = ports.store
     region = P["pack"]["region"]
     drives = done_drives(store, upto)
-    loaded = []
+    not_done = sorted((d["drive_id"], d.get("status")) for d in store.scan_prefix("DRIVE#")
+                      if d.get("sk") == "META" and d.get("status") != "done")
+    if not drives and not_done:
+        # Never overwrite the pack with an empty one because drives were only imported (third overnight review).
+        raise ValueError("no processed drives to rebuild from; run `make process DRIVE=<id>` first for: "
+                         + ", ".join(f"{i} ({st})" for i, st in not_done))
+    loaded, redetected = [], []
     for d in drives:
         drive = S.load_drive(ports, d["drive_id"])
         track, imu50, dets = S.load_derived(ports.storage, d["drive_id"])
+        # Detections saved by an earlier `make process` carry the params hash they were made with. After
+        # `make freeze-params` (or any params change) they are stale: re-run detect so the map matches the params the
+        # pack names (third overnight review: a rebuild with new params kept the old hazards).
+        if redetect == "always" or (redetect == "stale" and track.get("params_hash") != P.get("params_hash")):
+            S.detect({"drive_id": d["drive_id"]}, ports)
+            track, imu50, dets = S.load_derived(ports.storage, d["drive_id"])
+            redetected.append(d["drive_id"])
         loaded.append((drive, track, imu50, dets))
     hazards: dict[str, dict] = {}
     for drive, track, imu50, dets in loaded:
@@ -82,4 +97,5 @@ def rebuild(ports, upto: str | None = None, now_ms: int | None = None) -> dict:
             n_pass += 1
     pub = S.publish_pack(ports, now_ms)
     return {"drives": [d["drive_id"] for d in drives], "hazards": len(hazards), "passes": n_pass,
-            "cleared_items": cleared, "pack_key": pub["pack_key"], "pack_version": pub["pack_version"]}
+            "cleared_items": cleared, "pack_key": pub["pack_key"], "pack_version": pub["pack_version"],
+            "redetected": redetected, "not_done": not_done}
