@@ -288,6 +288,8 @@ def finish(event: dict, ports) -> dict:
 
 def mark_failed(event: dict, ports) -> dict:
     err = event.get("error")
+    if isinstance(err, dict):  # Step Functions Catch: {"Error": ..., "Cause": ...}
+        err = f"{err.get('Error')}: {err.get('Cause')}"
     set_drive(ports, event["drive_id"], status="failed", run_id=event.get("run_id"), error=err)
     return {"summary": {"status": "failed", "error": err}}
 

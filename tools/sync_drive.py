@@ -37,7 +37,9 @@ from sba.eval import sync as S  # noqa: E402
 
 
 def ffmpeg_cmd(video: str | Path, out_wav: str | Path) -> list[str]:
-    return ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(video), "-vn", "-ac", "1", "-ar", "8000",
+    return ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(video), "-vn",
+            # keep the audio on the VIDEO's time axis: pad from t = 0 when the audio stream starts late (review 2)
+            "-af", "aresample=async=1:first_pts=0", "-ac", "1", "-ar", "8000",
             "-f", "wav", str(out_wav)]
 
 

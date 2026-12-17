@@ -88,20 +88,26 @@ def write_sync(drive_id: str, sync: dict) -> Path:
 
 # ---------------- the drive's clock ----------------
 class Timebase:
-    """mono0_ms (first IMU sample) and the drive's epoch clock fit, exactly as the detector builds them."""
+    """The drive's time axis for sync and labels: seconds of WALL time since the first IMU sample.
+
+    Wall (epoch) time, not the phone's monotonic clock: iOS can stop `performance.now()` while the page is suspended,
+    but the dashcam keeps running on wall time, so a mono-based axis put every label after a pause late by the whole
+    pause (second overnight review; SIMULATED 20 s pause: 1 TP 2 FP 2 FN before, 3 TP after). The epoch mapping uses the
+    detector's own piecewise clock fit, so labels and detections share one clock."""
 
     def __init__(self, mono0_ms: float, clock: ClockFit):
         self.mono0_ms = float(mono0_ms)
         self.clock = clock
+        self.e0_ms = float(clock.to_epoch(self.mono0_ms))
 
     def drive_s_to_epoch_ms(self, t_drive_s):
-        return self.clock.to_epoch(self.mono0_ms + 1000.0 * np.asarray(t_drive_s, dtype=float))
+        return self.e0_ms + 1000.0 * np.asarray(t_drive_s, dtype=float)
 
     def epoch_ms_to_drive_s(self, t_epoch_ms):
-        return (self.clock.to_mono(t_epoch_ms) - self.mono0_ms) / 1000.0
+        return (np.asarray(t_epoch_ms, dtype=float) - self.e0_ms) / 1000.0
 
     def mono_to_drive_s(self, t_mono_ms):
-        return (np.asarray(t_mono_ms, dtype=float) - self.mono0_ms) / 1000.0
+        return (self.clock.to_epoch(np.asarray(t_mono_ms, dtype=float)) - self.e0_ms) / 1000.0
 
 
 def timebase(drive: dict, imu_t_mono_ms: np.ndarray) -> Timebase:

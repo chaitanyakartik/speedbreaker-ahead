@@ -118,7 +118,9 @@ def crop_chunk(chunk: dict, rings) -> tuple[dict, int, int]:
     lo = np.array([np.nan if v is None else v for v in lon], dtype=float)
     ok = inside(rings, la, lo)
     had = np.isfinite(la) & np.isfinite(lo)
-    for k in ("lat", "lon", "speed_mps", "heading_deg"):
+    # Only positions are cropped: speed and heading are not a place, and nulling them changed the detector's slow and
+    # stationary masks at the drive's ends (second overnight review, finding 2).
+    for k in ("lat", "lon"):
         arr = g.get(k)
         if arr is None:
             continue

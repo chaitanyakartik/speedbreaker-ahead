@@ -134,12 +134,15 @@ else `$SBA_DATA_DIR/labels/<id>/sync.json` (local, never committed).
  "end_peak_ratio": 12.6, "drift_measured_ppm": 507.25, "echo_ratio": 1.37, "tap_video_s": 47.58, "tap_drive_s": 10.36,
  "video": "lap3.mp4", "created_at": "2026-12-18T09:12:00Z"}
 ```
-- **Meaning:** `t_drive_s = offset_s + t_video_s × (1 + drift_ppm × 1e-6)`, where `t_drive_s` is seconds since the
-  drive's **first IMU sample** (`mono0_ms`, after chunk assembly) and `t_video_s` is the video's own time
-  (`video.currentTime` = the ffmpeg-extracted audio's sample time). A negative offset means the video started first.
-- **To epoch ms:** `t_ms = fit_clock(clock_pairs).to_epoch(mono0_ms + 1000 × t_drive_s)`, the same clock fit (and the same
-  `started_at` fallback) the detector uses for detection `t_ms`, so labels and detections share one clock
-  (`sba/eval/labels.py`).
+- **Meaning:** `t_drive_s = offset_s + t_video_s × (1 + drift_ppm × 1e-6)`, where `t_drive_s` is seconds of **wall
+  time** since the drive's **first IMU sample** (`e0 = clock.to_epoch(mono0_ms)`, after chunk assembly) and `t_video_s`
+  is the video's own time (`video.currentTime`; the ffmpeg extraction pads late-starting audio so the two match). A
+  negative offset means the video started first.
+- **To epoch ms:** `t_ms = e0 + 1000 × t_drive_s`. `e0` and every IMU-time conversion use the detector's own
+  piecewise clock fit (and the same `started_at` fallback), so labels and detections share one clock
+  (`sba/eval/labels.py` `Timebase`). Wall time, not the phone's monotonic clock, because the dashcam keeps running while
+  iOS suspends the page (changed by the second overnight review; a mono axis put labels after a pause late by the
+  pause).
 - The first four keys are SPEC §14.8. `method: "manual"` has `peak_ratio: null` (and `from_xcorr_offset_s` when it
   replaced an xcorr sync). `drift_ppm` is 0 unless the start and stop taps disagree by more than 100 ms (SPEC §13.3);
   `drift_measured_ppm` keeps the measured value either way. Only the file name of the video is stored, never its path.

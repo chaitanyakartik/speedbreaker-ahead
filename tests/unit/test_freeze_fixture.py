@@ -74,7 +74,8 @@ def test_crop_nulls_outside_keeps_lengths(tmp_path, wrap):
         assert len({len(g[k]) for k in g}) == 1
         assert c["imu"]["az"] == [9.8] * 5
     g1 = chunks[1]["gps"]
-    assert g1["lat"] == [None] * 10 and g1["speed_mps"] == [None] * 10 and g1["heading_deg"] == [None] * 10
+    assert g1["lat"] == [None] * 10 and g1["lon"] == [None] * 10  # positions cropped
+    assert None not in g1["speed_mps"] and None not in g1["heading_deg"]  # speed and heading kept (not a place)
     assert g1["acc_m"] == [5.0] * 10 and g1["t_epoch_ms"][0] == 1797530010000
     drive = json.loads((out / DID / "drive.json").read_text())
     assert "status" not in drive and drive["fixture"]["fixes_nulled"] == 9
