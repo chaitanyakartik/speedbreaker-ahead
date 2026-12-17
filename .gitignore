@@ -25,3 +25,4 @@ playwright-report/
 test-results/
 results/prove-sim/*.tmp
 *.egg-info/
+.claude/worktrees/
