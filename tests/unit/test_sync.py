@@ -19,20 +19,30 @@ def tap_shape(t, f0, tau):
     return np.where(t >= 0, np.exp(-np.clip(t, 0, None) / tau) * np.sin(2 * np.pi * f0 * t), 0.0)
 
 
-def sim_drive(duration_s=300.0, taps=((10.0, 10.35), (282.0, 282.4)), markers=(8.0, 279.0), seed=1, amp=8.0):
-    """SIMULATED: a 60 Hz (jittered) IMU trace; double taps at the given drive times (s since the first sample)."""
+def sim_drive(duration_s=300.0, taps=((10.0, 10.35), (282.0, 282.4)), markers=(8.0, 279.0), seed=1, amp=8.0,
+              axis="z", touches=()):
+    """SIMULATED: a 60 Hz (jittered) IMU trace, gravity on z; double taps at the given drive times (s since the first
+    sample) along `axis` ("z" = along gravity, "x" = across it); `touches`: (t, amp) single accel-only spikes (a finger
+    on the phone's screen) that the dashcam does not hear."""
     rng = np.random.default_rng(seed)
     n = int(duration_s * 60)
     t = np.arange(n) / 60.0 + rng.normal(0, 0.0015, n)
     t = np.sort(t)
     t[0] = 0.0
     az = 9.81 + 0.08 * rng.standard_normal(n) + 0.5 * np.sin(2 * np.pi * 1.3 * t)  # noise + body bounce
-    for pair in taps:
-        for k, tt in enumerate(pair):
-            az += amp * (0.85 if k else 1.0) * tap_shape(t - tt, 22.0, 0.015)
-    mono = MONO0 + t * 1000.0
     ax = 0.05 * rng.standard_normal(n)
     ay = 0.05 * rng.standard_normal(n)
+    tap = np.zeros(n)
+    for pair in taps:
+        for k, tt in enumerate(pair):
+            tap += amp * (0.85 if k else 1.0) * tap_shape(t - tt, 22.0, 0.015)
+    if axis == "z":
+        az += tap
+    else:
+        ax += tap
+    for tt, a_ in touches:
+        az += a_ * tap_shape(t - tt, 18.0, 0.02)
+    mono = MONO0 + t * 1000.0
     chunk = {"schema": "sba.chunk/1", "drive_id": "SIM", "seq": 0,
              "imu": {"t_mono_ms": mono.tolist(), "ax": ax.tolist(), "ay": ay.tolist(), "az": az.tolist(),
                      "lax": None, "lay": None, "laz": None, "gx": None, "gy": None, "gz": None,
@@ -109,9 +119,37 @@ def test_refuses_without_taps_in_audio():
 
 def test_no_stop_marker_gives_zero_drift():
     drive, chunks = sim_drive(markers=(8.0,), taps=((10.0, 10.35),))
-    r = S.sync_from_audio(drive, chunks, sim_audio(-5.0, 400.0, taps=((10.0, 10.35),)), FS_AUDIO)
-    assert r["accepted"] and r["drift_ppm"] == 0.0
-    assert any("no stop" in n for n in r["notes"])
+    r = S.sync_from_audio(drive, chunks, sim_audio(-5.0, 400.0, taps=((10.0, 10.35),), knocks=False), FS_AUDIO)
+    assert r["accepted"] and r["drift_ppm"] == 0.0 and abs(r["offset_s"] + 5.0) < 0.020
+    assert any("no stop" in n for n in r["notes"]) and r["global_peak_ratio"] >= 3
+
+
+def test_no_stop_taps_and_loud_knocks_needs_the_hint():
+    """With nothing to confirm the start taps, a knock elsewhere as loud as a tap makes the match non-unique over the
+    whole audio: refused, unless the owner gives the video time of the taps."""
+    drive, chunks = sim_drive(markers=(8.0,), taps=((10.0, 10.35),))
+    audio = sim_audio(-5.0, 0.0, taps=((10.0, 10.35),))  # with the distractor knocks
+    r = S.sync_from_audio(drive, chunks, audio, FS_AUDIO)
+    assert not r["accepted"] and "--tap-video-s" in r["reason"], r
+    r = S.sync_from_audio(drive, chunks, audio, FS_AUDIO, tap_video_s=15.5)  # a hint 0.5 s off
+    assert r["accepted"] and abs(r["offset_s"] + 5.0) < 0.020, r
+
+
+def test_taps_across_gravity():
+    """A tap perpendicular to gravity barely changes |a| (~delta^2/2g); each axis is band-passed before the norm."""
+    drive, chunks = sim_drive(axis="x", amp=4.0)
+    r = S.sync_from_audio(drive, chunks, sim_audio(-37.25, 0.0), FS_AUDIO)
+    assert r["accepted"] and abs(r["offset_s"] + 37.25) < 0.020, r
+
+
+def test_phone_touches_do_not_shift_the_offset():
+    """SIMULATED finger presses on the phone (the prompt's Yes at the marker, Done 6 s later), stronger than the
+    knuckle taps and silent on the dashcam: the double tap is still the template; never a shifted offset."""
+    for off in (-37.25, -9.0):
+        drive, chunks = sim_drive(touches=((7.95, 15.0), (14.0, 15.0), (278.9, 15.0), (285.0, 15.0)))
+        r = S.sync_from_audio(drive, chunks, sim_audio(off, 0.0), FS_AUDIO)
+        assert (not r["accepted"]) or abs(r["offset_s"] - off) < 0.020, r
+        assert r["accepted"], r
 
 
 def test_double_tap_echo_is_not_the_next_best_peak():

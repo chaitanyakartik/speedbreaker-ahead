@@ -223,3 +223,54 @@ def test_sync_tool_manual_and_refusals(env, capsys, monkeypatch):
     assert sync_drive.main([did, str(env["tmp"] / "lap.mp4")]) == 1
     err = capsys.readouterr().err
     assert "brew install ffmpeg" in err and "-ar 8000" in err
+
+
+def test_owner_workflow_freeze_sync_label_prove(env, capsys):
+    """The Friday sequence on one lap: freeze-fixture -> sync -> label (PUT) -> make prove DRIVE=<id>.
+    The drive is SIMULATED; it is re-marked `real` only inside this tmp dir, because freeze-fixture and prove refuse
+    SIMULATED drives by design."""
+    import freeze_fixture
+    from sba.eval import prove
+
+    c, drive, chunks, truth = env["client"], env["drive"], env["chunks"], env["truth"]
+    did = drive["drive_id"]
+    st = FsStorage(env["tmp"] / "store")
+    real = {k: v for k, v in drive.items() if k != "simulated"}
+    real.update(provenance="real", source="pwa")
+    st.put_bytes(f"raw/{did}/drive.json", json.dumps(real).encode())
+    lat0, lon0 = 12.9716, 77.5946
+    poly = env["tmp"] / "route_polygon.geojson"
+    poly.write_text(json.dumps({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {},
+        "geometry": {"type": "Polygon", "coordinates": [[[lon0 - 0.01, lat0 - 0.01], [lon0 + 0.01, lat0 - 0.01],
+                                                          [lon0 + 0.01, lat0 + 0.01], [lon0 - 0.01, lat0 + 0.01],
+                                                          [lon0 - 0.01, lat0 - 0.01]]]}}]}))
+    assert freeze_fixture.main([did, "--polygon", str(poly)]) == 0
+    fx = env["tmp"] / "fixtures" / did
+    assert (fx / "drive.json").exists()
+
+    dur = (chunks[-1]["imu"]["t_mono_ms"][-1] - chunks[0]["imu"]["t_mono_ms"][0]) / 1000 - OFFSET + 2
+    wav = env["tmp"] / "dashcam.wav"
+    write_wav(wav, sim_audio(OFFSET, 0.0, taps=(TAPS,), duration_s=dur, knocks=False))
+    assert sync_drive.main([did, str(wav)]) == 0
+    assert (fx / "sync.json").exists()
+
+    (hump,) = [t for t in truth if t["class"] == "breaker"]
+    tv = video_time_of(hump["t_ms"], drive, chunks, {"offset_s": OFFSET, "drift_ppm": 0.0})
+    r = c.put(f"/v1/label/{did}/labels", json={"pass_dir": "fwd", "rows": [
+        {"t_video_s": tv, "class": "breaker", "rating": 2, "labeller": "owner", "catalog_id": "B01"}]}, headers=PW)
+    assert r.status_code == 200 and r.json()["written"].endswith(f"{did}/labels.csv")
+    capsys.readouterr()
+    assert prove.main(["--drives-dir", str(env["tmp"] / "fixtures"), "--drive", did,
+                       "--out", str(env["tmp"] / "prove-out"), "--expected", str(env["tmp"] / "none.json")]) == 0
+    out = capsys.readouterr().out
+    assert f"REAL drive {did}" in out and "-> tp label=breaker" in out, out
+    assert "breaker recall    1.000 (1/1" in out, out
+
+
+def test_label_routes_are_laptop_only(monkeypatch):
+    """On AWS (SBA_STORAGE != local) they answer 404 before importing sba.eval (not in the Lambda zip)."""
+    from sba.api import routes
+    monkeypatch.setenv("SBA_STORAGE", "s3")
+    monkeypatch.setitem(sys.modules, "sba.api.label", None)  # importing it would now fail, as on Lambda
+    st, _, body = routes.handle("GET", "/v1/label/drives", ports=object())
+    assert st == 404 and json.loads(body)["error"]["code"] == "laptop_only"

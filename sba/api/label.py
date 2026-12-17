@@ -87,16 +87,17 @@ def _bin_max_abs(t: np.ndarray, a: np.ndarray, t0: float, n: int) -> np.ndarray:
 
 
 def _raw_signal(t_s: np.ndarray, imu: dict) -> np.ndarray:
-    """|high-passed |a|| at the IMU's own (measured) rate, back on the sample times."""
-    a = np.sqrt(imu["ax"] ** 2 + imu["ay"] ** 2 + imu["az"] ** 2)
+    """|high-passed a| at the IMU's own (measured) rate, back on the sample times: each axis is high-passed before the
+    norm, so motion across gravity counts in full."""
+    axes = np.stack([imu["ax"], imu["ay"], imu["az"]], axis=1)
     dt = np.diff(t_s)
     fs = 1.0 / float(np.median(dt[dt > 0])) if (dt > 0).any() else 50.0
     tg = np.arange(t_s[0], t_s[-1], 1.0 / fs)
     if len(tg) < 32:
-        return np.abs(a - np.median(a))
+        return np.linalg.norm(axes - np.median(axes, axis=0), axis=1)
     sos = signal.butter(2, RAW_HP_HZ, btype="high", fs=fs, output="sos")
-    y = signal.sosfiltfilt(sos, np.interp(tg, t_s, a))
-    return np.interp(t_s, tg, np.abs(y))
+    y = signal.sosfiltfilt(sos, np.stack([np.interp(tg, t_s, axes[:, k]) for k in range(3)], axis=1), axis=0)
+    return np.interp(t_s, tg, np.linalg.norm(y, axis=1))
 
 
 def trace(ports, drive_id: str) -> dict:
@@ -120,7 +121,7 @@ def trace(ports, drive_id: str) -> dict:
         source, sig = "imu50", "|a_v_hp| (m/s², vertical, high-passed; max per 40 ms)"
     else:
         a = _bin_max_abs(t_imu, _raw_signal(t_imu, imu), 0.0, n)
-        source, sig = "raw", "|high-passed |a|| (m/s², > 0.5 Hz; max per 40 ms; not processed yet)"
+        source, sig = "raw", "|high-passed a| (m/s², each axis > 0.5 Hz; max per 40 ms; not processed yet)"
     tg = tb.epoch_ms_to_drive_s(gps["t_epoch_ms"]) if len(gps["t_epoch_ms"]) else np.zeros(0)
     if source == "raw" and len(tg):
         sp = gps["speed_mps"]

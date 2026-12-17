@@ -328,6 +328,8 @@ ROUTES = [
 # ---------------- label routes (laptop only; docs/CONTRACTS.md §11). Appended by the label work package. -------------
 # sba.api.label is imported lazily: `make bundle` leaves sba/eval out of the Lambda zip.
 def _label_call(fn_name: str, *args):
+    if config.env("SBA_STORAGE", "local") != "local":  # before the import: sba/eval is not in the Lambda zip
+        raise ApiError(404, "laptop_only", "the label routes run on the laptop's local API only")
     from sba.api import label as LB
 
     try:
