@@ -24,6 +24,7 @@ let mutedUntil = 0;
 type Item = { kind: 'clip' | 'speech' | 'chime'; id: string | null; text: string; queuedAt: number };
 const queue: Item[] = [];
 let busy = false;
+let gen = 0; // bumped by stopAll(), so a late onend/watchdog from a stopped item can't release the queue early
 let current: { stop: () => void } | null = null;
 
 function nowMs() { return typeof performance !== 'undefined' ? performance.now() : Date.now(); }
@@ -136,6 +137,7 @@ export function stopAll(): void {
   try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch { /* none */ }
   current = null;
   busy = false;
+  gen += 1;
 }
 
 function pump(): void {
@@ -147,8 +149,9 @@ function pump(): void {
   if (!item) return;
   busy = true;
   let finished = false;
+  const myGen = gen;
   const done = () => {
-    if (finished) return;
+    if (finished || myGen !== gen) return;
     finished = true; busy = false; current = null;
     pump();
   };

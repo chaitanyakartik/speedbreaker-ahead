@@ -14,22 +14,28 @@ export function apiUrl(path: string): string {
   return API_BASE.replace(/\/$/, '') + '/' + path;
 }
 
-export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+/** Default timeout: a stalled request on a flaky network must not hang Start (the cached pack is the fallback). */
+export const FETCH_TIMEOUT_MS = 6000;
+
+export async function apiFetch(path: string, init: RequestInit = {}, timeoutMs: number = FETCH_TIMEOUT_MS): Promise<Response> {
   const headers = new Headers(init.headers);
   headers.set('ngrok-skip-browser-warning', '1');
-  return fetch(apiUrl(path), { ...init, headers });
+  const ac = new AbortController();
+  // Not cleared on headers: the timeout also covers reading the body. Aborting after the body is read is a no-op.
+  setTimeout(() => ac.abort(), timeoutMs);
+  return fetch(apiUrl(path), { ...init, headers, signal: init.signal ?? ac.signal });
 }
 
 /** GET JSON. Throws on a non-2xx status or a body that is not JSON (e.g. the SPA's index.html served with a 200). */
-export async function getJSON<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
-  const r = await apiFetch(path, { cache: 'no-store', ...init });
+export async function getJSON<T = unknown>(path: string, init: RequestInit = {}, timeoutMs?: number): Promise<T> {
+  const r = await apiFetch(path, { cache: 'no-store', ...init }, timeoutMs);
   if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
   const text = await r.text();
   try { return JSON.parse(text) as T; } catch { throw new Error(`${path}: not JSON`); }
 }
 
-export async function getBytes(path: string, init: RequestInit = {}): Promise<ArrayBuffer> {
-  const r = await apiFetch(path, init);
+export async function getBytes(path: string, init: RequestInit = {}, timeoutMs = 15000): Promise<ArrayBuffer> {
+  const r = await apiFetch(path, init, timeoutMs);
   if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
   const ct = r.headers.get('content-type') ?? '';
   if (ct.includes('text/html')) throw new Error(`${path}: got HTML, not audio`);
@@ -44,5 +50,5 @@ export interface ApiConfig {
   map?: Record<string, unknown>;
 }
 export async function getConfig(): Promise<ApiConfig | null> {
-  try { return await getJSON<ApiConfig>('/v1/config'); } catch { return null; }
+  try { return await getJSON<ApiConfig>('/v1/config', {}, 3000); } catch { return null; }
 }

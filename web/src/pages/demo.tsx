@@ -138,6 +138,7 @@ export function Demo() {
   const map = useRef<MlMap | null>(null);
   const pins = useRef<MlMarker[]>([]);
   const car = useRef<MlMarker | null>(null);
+  const mapReady = useRef(false); // set on 'load'; isStyleLoaded() is false while tiles load and would skip redraws
 
   function rewind(p: Pack = pack, tr: Track = track) {
     engine.current = createWarner(p, { tClipS: tClip.current });
@@ -171,8 +172,8 @@ export function Demo() {
   useEffect(() => {
     const m = newMap(mapBox.current!, [SIM_ORIGIN[1], SIM_ORIGIN[0]], 14);
     map.current = m;
-    m.on('load', () => drawMap());
-    return () => { m.remove(); map.current = null; };
+    m.on('load', () => { mapReady.current = true; drawMap(); });
+    return () => { m.remove(); map.current = null; mapReady.current = false; car.current = null; };
   }, []);
   useEffect(() => { drawMap(); }, [track, pack]);
   useEffect(() => {
@@ -188,7 +189,7 @@ export function Demo() {
 
   function drawMap() {
     const m = map.current;
-    if (!m || !m.isStyleLoaded()) return;
+    if (!m || !mapReady.current) return;
     const line = { type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: track.fixes.map((f) => [f.lon, f.lat]) } };
     const src = m.getSource('track') as { setData?: (d: unknown) => void } | undefined;
     if (src?.setData) src.setData(line);

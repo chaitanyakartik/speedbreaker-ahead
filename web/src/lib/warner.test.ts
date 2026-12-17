@@ -148,3 +148,26 @@ describe('warner: other cases', () => {
     expect(n).toBe(2);
   });
 });
+
+describe('warner: debounce reset', () => {
+  it('a U-turn and a second approach within 400 m warns again', () => {
+    const p = pack([hz({ distN: 300 })]);
+    const w = createWarner(p);
+    const fixes = drive(380, () => 40);           // north past the breaker, 80 m beyond it
+    const last = fixes[fixes.length - 1];
+    // back south 200 m, then north again over the same breaker
+    const south: Fix[] = [];
+    for (let i = 1; i <= 18; i++) {
+      const [lat, lon] = destination(last.lat, last.lon, 180, i * 11.1);
+      south.push({ lat, lon, speed_mps: mps(40), heading_deg: 180, acc_m: 5, t_ms: last.t_ms + i * 1000 });
+    }
+    const s0 = south[south.length - 1];
+    const north: Fix[] = [];
+    for (let i = 1; i <= 25; i++) {
+      const [lat, lon] = destination(s0.lat, s0.lon, 0, i * 11.1);
+      north.push({ lat, lon, speed_mps: mps(40), heading_deg: 0, acc_m: 5, t_ms: s0.t_ms + i * 1000 });
+    }
+    const firsts = [...fixes, ...south, ...north].flatMap((f) => w.onFix(f).utterances).filter((u) => u.reason !== 'reminder');
+    expect(firsts.length).toBe(2);
+  });
+});

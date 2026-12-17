@@ -149,6 +149,7 @@ export function Drive() {
     lock.current?.release().catch(() => {});
     lock.current = null;
     setScreen(null);
+    setStatus({ speedKmh: null, gpsAccM: null }); // no GPS watch while idle: a stale speed would keep the F10 lock on
     setPhase('idle');
   }
 

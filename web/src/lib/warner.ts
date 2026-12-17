@@ -64,6 +64,8 @@ export interface Warner {
 
 /** Forget a hazard's fired bands once the car is this far away and it is not ahead (so the next lap warns again). */
 const RESET_DIST_M = AHEAD_PARAMS.max_along_m + 50;
+/** ...or once it is clearly behind the car (so a U-turn and a second approach warn again). */
+const BEHIND_RESET_M = 30;
 /** "Passed · scored after upload" shows for 2 s (SPEC §5.2). */
 const PASSED_SHOW_MS = 2000;
 /** Course from displacement needs this much movement (sba/params/default.json gps.heading_disp_min_m). */
@@ -132,7 +134,7 @@ export function createWarner(pack: Pick<Pack, 'hazards' | 'thresholds'>, opts: W
       const r = isAhead(car, { lat: h.lat, lon: h.lon, hd: h.hd, state });
       if (r.ahead) { ahead.push({ h, along: r.along_m, state }); continue; }
       const dist = localDistM(fix.lat, fix.lon, h.lat, h.lon);
-      if (dist > RESET_DIST_M) mems.delete(h.id);
+      if (dist > RESET_DIST_M || r.along_m < -BEHIND_RESET_M) mems.delete(h.id);
       if (r.reason !== 'state' && r.along_m > 0 && dist <= NEXT_MAX_M && circDiffDeg(course, h.hd) <= AHEAD_PARAMS.max_heading_deg
         && circDiffDeg(course, bearingDeg(fix.lat, fix.lon, h.lat, h.lon)) <= AHEAD_PARAMS.max_heading_deg) {
         if (!next || dist < next.dist) next = { h, dist };

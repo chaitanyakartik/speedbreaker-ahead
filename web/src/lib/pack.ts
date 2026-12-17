@@ -33,12 +33,24 @@ export interface Pack {
 export const PACK_PATH = '/packs/blr/latest.json';
 const LS_KEY = 'sba.pack.blr.v1';
 
-/** Shape check, so the SPA's index.html or the ngrok warning page never becomes "the pack". */
+/** A hazard the warner can use. */
+export function validHazard(h: PackHazard | null | undefined): h is PackHazard {
+  return !!h && typeof h.id === 'string' && Number.isFinite(h.lat) && Number.isFinite(h.lon) && Number.isFinite(h.hd)
+    && Number.isFinite(h.s) && Number.isFinite(h.tl);
+}
+
+/** Envelope check, so the SPA's index.html or the ngrok warning page never becomes "the pack". */
 export function validPack(x: unknown): x is Pack {
   const p = x as Pack;
-  return !!p && typeof p === 'object' && p.schema === 'sba.pack/1' && typeof p.version === 'string'
-    && Array.isArray(p.hazards) && p.hazards.every((h) => h && typeof h.id === 'string'
-      && Number.isFinite(h.lat) && Number.isFinite(h.lon) && Number.isFinite(h.hd) && Number.isFinite(h.s) && Number.isFinite(h.tl));
+  return !!p && typeof p === 'object' && p.schema === 'sba.pack/1' && typeof p.version === 'string' && Array.isArray(p.hazards);
+}
+
+/** Drop individual malformed hazards (one bad row must not reject the whole pack). */
+export function cleanPack(p: Pack): Pack {
+  const hazards = p.hazards.filter(validHazard);
+  const thresholds = p.thresholds && Number.isFinite(p.thresholds.speak) && Number.isFinite(p.thresholds.chime)
+    ? p.thresholds : { speak: 1.5, chime: 0.5 };
+  return hazards.length === p.hazards.length && thresholds === p.thresholds ? p : { ...p, hazards, thresholds };
 }
 
 export function isSimulated(p: Pick<Pack, 'provenance'> | null | undefined): boolean {
@@ -64,7 +76,7 @@ export function cachedPack(): Pack | null {
     const raw = localStorage.getItem(LS_KEY);
     if (!raw) return null;
     const p = JSON.parse(raw);
-    return validPack(p) ? p : null;
+    return validPack(p) ? cleanPack(p) : null;
   } catch { return null; }
 }
 
@@ -87,8 +99,9 @@ export async function loadPack(): Promise<LoadedPack | null> {
   let error: string | null = null;
   try {
     const cfg = await getConfig();
-    const p = await getJSON<unknown>(cfg?.pack_url || PACK_PATH);
-    if (validPack(p)) {
+    const raw = await getJSON<unknown>(cfg?.pack_url || PACK_PATH);
+    if (validPack(raw)) {
+      const p = cleanPack(raw);
       savePack(p);
       publishStatus(p);
       return { pack: p, source: 'network', error: null };
