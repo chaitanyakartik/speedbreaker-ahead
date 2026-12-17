@@ -112,7 +112,7 @@ def detect_drive(drive: dict, chunks: list[dict], params: dict) -> tuple[dict, d
             "snapped_lat": None, "snapped_lon": None, "snap_conf": None, "seg_id": None, "chainage_m": None,
             "heading_deg": _f(gg.heading[i], 2), "speed_mps": _f(speed[i], 3), "gps_acc_m": _f(gg.acc_m[i], 2),
             "class": klass, "class_conf": conf, "features": feats, "flags": flags,
-            "gps_ok": bool(gg.gps_ok[i]) and np.isfinite(gg.lat[i]),
+            "gps_ok": bool(gg.gps_ok[i] and np.isfinite(gg.lat[i])),
             "detector_version": p.get("detector_version") or "git:unknown",
             "params_hash": p.get("params_hash"), "provenance": drive.get("provenance", "real"),
         })
