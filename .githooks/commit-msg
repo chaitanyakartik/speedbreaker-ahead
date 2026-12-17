@@ -1,0 +1,4 @@
+#!/bin/sh
+# Strip Claude attribution lines from commit messages (chaitu, 2026-12-17: AI use is disclosed in the writeup, not in commits).
+f="$1"
+grep -v -i -E '^(Co-Authored-By: Claude|Claude-Session: |🤖 Generated with \[Claude Code\])' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
