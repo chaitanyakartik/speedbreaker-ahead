@@ -31,6 +31,15 @@ def cmd_process(ports, drive_id: str) -> int:
           f"level {det.get('level')})")
     print(f"  hits: {mg.get('hits')}  cleans: {mg.get('cleans')}  new hazards: {mg.get('new_hazards')}  "
           f"hazards touched: {mg.get('touched')}  passes: {mg.get('passes')}")
+    try:  # the detector's warnings (clock steps, mount moved, level 0 reasons): the owner must see them
+        import json
+        tr = json.loads(ports.storage.get_bytes(f"derived/{drive_id}/track.json"))
+        for w in tr.get("warnings") or []:
+            print(f"  WARNING: {w}")
+        if tr.get("mount_moved"):
+            print("  WARNING: mount_moved: this drive is left out of every reported number (SPEC §8.4)")
+    except Exception:  # noqa: BLE001 - a missing track never hides the run result
+        pass
     if mg.get("no_pass_reason"):
         print(f"  NOTE: {mg['no_pass_reason']}")
     print(f"  pack: {_pack_path(ev.get('pack_key'))} ({(sm.get('publish') or {}).get('hazards')} hazards, "

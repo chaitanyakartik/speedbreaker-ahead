@@ -80,7 +80,8 @@ def test_sigma_bg_is_robust_and_trailing():
     rng = np.random.default_rng(0)
     a = 0.3 * rng.standard_normal(int(60 * fs))
     s = events.sigma_bg(a, np.zeros(len(a), bool), fs, P)
-    assert np.isnan(s[:50]).all()  # no history yet
+    # no trailing history yet: the drive-level value stands in (not NaN, not the T_min floor)
+    assert np.isfinite(s[:50]).all() and abs(s[0] - 0.3) < 0.05
     assert abs(np.nanmedian(s[int(40 * fs):]) - 0.3) < 0.05
     T = events.threshold(s, np.zeros(len(a), bool), 1.0, P)
     assert np.all(T >= P["events"]["T_min_mps2"])

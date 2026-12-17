@@ -699,7 +699,8 @@ difference over ±1 s, smoothed over 1 s. Samples more than 3 s from an accepted
 
 ### 8.6 Candidates and features [Tier 1: the level 0/1 rows; the level 2 rows and the echo Tier 2]
 1. Background `σ_bg(t)` = 1.4826 × median absolute deviation of `a_v_hp` over the trailing 30 s, excluding the last 2 s
-   and masked samples.
+   and masked samples. **Overnight addition:** a window with < 10 s of unmasked samples (drive start, just after a
+   stop) uses the drive-level MAD instead (`events.bg_min_history_s`; LEARNINGS).
 2. Threshold `T = max(T_min, k_σ · σ_bg) · vehicle.k_thresh · (1.5 if turn)`, with `T_min` = 1.2 m/s², `k_σ` = 4.0
    (DEFAULT). `k_thresh`: car 1.0, auto 1.2, two-wheeler 1.5 (DEFAULT).
 3. Trigger `|a_v_hp| > T` (level 0 uses the band-passed norm).

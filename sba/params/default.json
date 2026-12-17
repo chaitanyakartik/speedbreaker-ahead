@@ -53,6 +53,7 @@
     "bg_window_s": 30.0,
     "bg_exclude_last_s": 2.0,
     "bg_update_s": 1.0,
+    "bg_min_history_s": 10.0,
     "T_min_mps2": 1.2,
     "k_sigma": 4.0,
     "pad_s": 0.5,
