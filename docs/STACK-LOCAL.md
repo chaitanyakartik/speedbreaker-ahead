@@ -143,6 +143,8 @@ speedbreaker-ahead/
 │   ├── catalog.csv              physical hazards (+ tape measurements [T2, parked])
 │   ├── expected.json            the regression gate for `make prove`
 │   └── drives/<drive_id>/       drive.json imu.parquet gps.parquet labels.csv sync.json  (videos NOT in git)
+│                                (overnight: until freeze-fixture exists, the export layout drive.json + chunk-*.json.gz;
+│                                 CONTRACTS §9)
 ├── results/prove/               written by `make prove` (metrics.json report.md; replay/<drive>/ [1b]; *.png [T2])
 └── tests/                       unit/ contract/ e2e/ vectors/ (JSON vectors run by pytest AND vitest)
 ```
@@ -523,7 +525,7 @@ make prove        # the proof (offline, committed data) -> results/prove/
 ## 10. Testing
 | layer | what | how |
 |---|---|---|
-| Detector | synthetic half-sine humps (3.5 m chord, 8 cm rise) at 10-40 km/h are found and placed within 2 m; braking ramps and turns rejected; jittery `interval` resampled; (Tier 2) polarity +1 for an up-bump, −1 for a drop | pytest + hypothesis on SIMULATED data |
+| Detector | synthetic half-sine humps (3.5 m chord, 8 cm rise) at 15-40 km/h are found and placed within 2 m (at 10 km/h the SIMULATED jolt is below T_min, a correct physical miss; overnight note); braking ramps and turns rejected; jittery `interval` resampled; (Tier 2) polarity +1 for an up-bump, −1 for a drop | pytest + hypothesis on SIMULATED data |
 | Trust | Tier 1: the SPEC §10.8 worked sequence reproduced exactly (Tier 2: SPEC §10.2); a re-processed drive changes nothing; three crossings in one drive give three passes, of which only the first votes; slow passes are neutral; the read-time decay equals the fold's | pytest |
 | Advised speed | Tier 1: the SPEC §11.7 table, its grade edges, "slow down" with fewer than 2 hits in range. Tier 2: recovers a known (q, γ) from noisy synthetic passes; the guard triggers the band table; never above v_cap + 5 | pytest |
 | Geo / ahead | geohash cells around a cell edge; heading wrap 359°/1°; opposite carriageway silent; 20 m service lane silent; stationary; reversing | **`tests/vectors/ahead.json`, run by pytest and vitest** |

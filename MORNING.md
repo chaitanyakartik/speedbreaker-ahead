@@ -26,6 +26,11 @@ chain test that runs after `make synth-cdk`, where it passes; 92 web tests passe
   SUCCEEDED.
 - Two SIMULATED drives over one route → the breakers went from Unconfirmed to Confirmed, each with a table speed.
   `make rebuild` matched to within 1e-6.
+- A phone-format export labelled `real` (`source: pwa`, `status: on_phone`), with the privacy trim on (62 of 73 fixes
+  nulled) → `import-drive` + `process`: SUCCEEDED. So did a drive with every GPS position null and one with no fixes
+  at all: 0 hazards, no crash.
+- The format path from chunks to detections is exercised only by SIMULATED drives, which use the same chunk format. No
+  browser-recorded drive has produced a detection yet: its injected motion had no humps.
 
 ## 2. Start it on the laptop
 Once: install `uv`, Node 22 and `ngrok` (`brew install uv node ngrok`), and log ngrok in with your authtoken. Then:
@@ -67,7 +72,11 @@ make tunnel               # terminal 2: ngrok http --url=$SBA_NGROK_DOMAIN 8732
   3. Stop is a **2 s long-press**, then the second sync tap.
   4. **Export drive**, then AirDrop it to the laptop.
   5. On the laptop: `make import-drive ZIP=~/Downloads/<id>.sba.zip`, then `make process DRIVE=<id>`.
-  6. It must print `SUCCEEDED`, a motion rate and `level 1`.
+  6. It must print `SUCCEEDED` and a motion rate. `level 1` needs a still, mounted phone part of the time; a hand-held
+     walk may give `level 0`.
+  - **Do it with the phone in the mount and "start is on the test route" ON.** With the toggle off, a test shorter than
+    600 m has every GPS fix nulled by the 300 m privacy trim. That still processes, but with no positions and no
+    hazards.
 - [ ] **T5:** the sound check on `/drive` → Start: "Warnings on. Offline pack ready." in browser speech (silent switch off,
       volume up).
 - [ ] **T8:** the sync double tap shows in both the dashcam audio and the peak readout.
@@ -93,7 +102,8 @@ make tunnel               # terminal 2: ngrok http --url=$SBA_NGROK_DOMAIN 8732
   `freeze-fixture`, `freeze-params`, sync xcorr, the minimal `/label` page, `gen_audio.py`, and Tier 1b (no ring, beeps, fog/night, service worker or Replay).
 - **`make clips-polly` is written but never run** (it needs your AWS profile). Its MP3 duration parser was tested only on
   hand-built frames. Until it runs, every warning uses browser speech and is labelled "placeholder voice".
-- **Detector decisions to review before the freeze** (all in `docs/LEARNINGS.md`):
+- **Detector decisions to review before the freeze** (in `docs/LEARNINGS.md`, and marked "overnight deviation" in SPEC
+  §8.6, §8.7, §6.2 and STACK-LOCAL §10):
   1. **Hit length:** it now counts time above 0.5 T until the rear axle arrives. Read literally, the rule capped it at
      ~1.47 m and made slow humps `bump_unknown`.
   2. **Rumble:** the rule now also requires `hf_frac ≥ 0.35`. Read literally, a smooth hump's lobes were classed as

@@ -407,7 +407,7 @@ One Start tap runs the permission rows in order inside one user gesture.
 |---|---|---|
 | Secure page | HTTPS | "Open the https:// link". Motion data needs HTTPS. |
 | Motion | `requestPermission()` granted (iOS); events arriving (Android) | Denied: "Motion access is off for this site. Close the tab, reopen the link and allow." Offer "Record with Sensor Logger instead". Exact iOS retry path: T3. |
-| Sample rate | median of `1000/event.interval` over 3 s | **≥ 45 Hz** green. **25-45 Hz** amber "Low rate {hz} Hz: breakers only". **< 25 Hz** red: Record blocked (warnings still work). |
+| Sample rate | median of `1000/Δ event.timeStamp` over 3 s (overnight deviation: `event.interval`'s unit has differed across browsers; it is stored raw and shown on `/debug`) | **≥ 45 Hz** green. **25-45 Hz** amber "Low rate {hz} Hz: breakers only". **< 25 Hz** red: Record blocked (warnings still work). |
 | Location | a fix with accuracy ≤ 20 m | No fix in 20 s: "Waiting for GPS". Accuracy > 30 m: amber. |
 | Speed field | `coords.speed` non-null and ≥ 0 | Info, not a fail: "Speed computed from position". iOS can report negative or null speed. |
 | Screen stays on | wake lock granted | "Set Auto-Lock to Never for this drive". |
@@ -549,6 +549,9 @@ For each hazard in the pack, with d = distance and Δ = bearing from the car to 
 - along-track `d·cos Δ` is in (0, 350 m], cross-track `|d·sin Δ|` ≤ 25 m;
 - the circular difference between the car's course and the hazard's heading is ≤ 45°;
 - the hazard's state allows a warning (§10.5).
+
+**Open conflict (overnight, owner to decide):** with cross-track ≤ 25 m a parallel service lane 20 m away is *not*
+silent; the shared vector follows the rule as written and names the conflict.
 
 Course comes from GPS. Below 5 km/h the last good course is kept. The opposite carriageway therefore stays silent (the
 direction proof at 1:25). Each band fires once per hazard, debounced by hazard ID. Test vectors: opposite carriageway,
@@ -709,7 +712,7 @@ difference over ±1 s, smoothed over 1 s. Samples more than 3 s from an accepted
 | `jolt_peak` | max \|a_v_hp\| in the window (m/s²) | 1+ |
 | `jolt_front` | max \|a_v_hp\| in the first 0.6 × wheelbase/v s after t_e; **the jolt used for severity** (`jolt_peak` if the hump smears) | 1+ |
 | `jolt_rms` | RMS of a_v_hp over the window | 1+ |
-| `dur_s`, `hit_len_m` | time above 0.5 T in the first-hit cluster; × v = apparent length along the road | 1+ |
+| `dur_s`, `hit_len_m` | time above 0.5 T in the first-hit cluster; × v = apparent length along the road. **Overnight deviation, pending the owner's accept/revert:** the cluster runs from the run containing t_e until the rear axle arrives (t_e + wheelbase/v); ending it at 0.6 × wheelbase/v capped hit_len at ~1.47 m and made SIMULATED 15 km/h humps `bump_unknown` (LEARNINGS) | 1+ |
 | `echo_lag_s`, `echo_score`, `echo_wb_m` | second envelope-autocorrelation peak in [0.7, 1.4] × wheelbase/v; its height ratio; lag × v | 0+ (computed in Tier 2 only) |
 | `hf_frac` | energy share above 8 Hz | 1+ (off at 25 Hz) |
 | `polarity` | sign of the first excursion beyond 0.5 T on a_v low-passed at 20 Hz minus the prior 2 s median (**not** on a_v_hp: a zero-phase high-pass adds an opposite lobe before a pulse) | 2 |
@@ -738,6 +741,9 @@ class_conf = share of the §8.7 cues that agree with the chosen class
 ```
 - `bump_unknown` merges with either class and is warned as "bump ahead" (group G). It never gets an advised speed.
 - **Rumble strips** (≥ 3 triggers 0.3-1.5 m apart along the road) → `rumble`: merged, never spoken, never a false alarm.
+  **Overnight deviation, pending the owner's accept/revert:** also requires `hf_frac` ≥ 0.35, because a smooth hump's
+  entry, centre and exit lobes met the spacing rule in SIMULATED runs and were silenced (LEARNINGS). Rumble is therefore
+  off at 25 Hz.
 
 **Detector levels** (not the same as build tiers):
 | level | needs | claims allowed |
