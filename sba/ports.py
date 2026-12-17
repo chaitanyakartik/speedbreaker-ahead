@@ -25,3 +25,7 @@ class HazardStore(Protocol):
 class Workflow(Protocol):
     def start(self, name: str, input: dict) -> str: ...
     def status(self, run_id: str) -> dict: ...
+
+
+class ConflictError(Exception):
+    """HazardStore.update(expected_version=...) found a different version (or put(if_absent) found an item)."""
