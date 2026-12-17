@@ -92,7 +92,8 @@
     "clean_min_kmh": 12.0,
     "clean_max_gps_acc_m": 15.0,
     "continuity_s": 3.0,
-    "hit_time_window_s": 5.0
+    "hit_time_window_s": 5.0,
+    "jolt_pre_pad_s": 0.3
   },
   "trust": {
     "_spec": "SPEC 10.8 Tier 1 count score",
