@@ -64,10 +64,14 @@ export function traceRange(n: number, hz: number, tA: number, tB: number): [numb
   return [i0, Math.max(i0, i1)];
 }
 
-/** Keys the page handles; anything typed into an input, select or textarea is left alone. */
+const TEXT_INPUTS = new Set(['', 'text', 'search', 'password', 'email', 'number', 'tel', 'url']);
+
+/** True while the owner is typing text (a text input or textarea): the page's single-letter keys then stay off.
+ *  A focused range, select, button or file input is NOT typing, so the label keys keep working after a scrub. */
 export function isTypingTarget(el: EventTarget | null): boolean {
-  const t = el as { tagName?: string; isContentEditable?: boolean } | null;
+  const t = el as { tagName?: string; type?: string; isContentEditable?: boolean } | null;
   if (!t || !t.tagName) return false;
   const tag = t.tagName.toUpperCase();
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!t.isContentEditable;
+  if (tag === 'TEXTAREA' || t.isContentEditable) return true;
+  return tag === 'INPUT' && TEXT_INPUTS.has(String(t.type ?? '').toLowerCase());
 }

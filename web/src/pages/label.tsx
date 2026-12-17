@@ -185,6 +185,7 @@ function LabelDrive({ driveId }: { driveId: string }) {
   const [rows, setRows] = useState<LabelRow[]>([]);
   const [sync, setSyncState] = useState<Sync | null>(null);
   const syncRef = useRef<Sync | null>(null);
+  const [syncUnsaved, setSyncUnsaved] = useState(false);
   const setSync = (x: Sync | null) => { syncRef.current = x; setSyncState(x); };
   const [frozen, setFrozen] = useState(false);
   const [savePath, setSavePath] = useState('');
@@ -260,15 +261,15 @@ function LabelDrive({ driveId }: { driveId: string }) {
   const seekVideo = (t: number) => { const v = video.current; if (v && Number.isFinite(t)) v.currentTime = Math.max(0, Math.min(t, v.duration || t)); };
 
   const saveSync = (s: Sync) => {
-    setSync(s);
+    setSync(s); setSyncUnsaved(true);
     if (syncTimer.current) clearTimeout(syncTimer.current);
     syncTimer.current = setTimeout(() => {
       put(`/v1/label/${driveId}/sync`, { offset_s: s.offset_s, drift_ppm: s.drift_ppm }, passcode)
         .then((r) => {
           const rr = r as { sync: Sync; labels_retimed: number };
-          if (syncRef.current && Math.abs(syncRef.current.offset_s - rr.sync.offset_s) < 1e-6) setSync(rr.sync); setMsg({ kind: 'ok', text: `manual sync saved: offset ${rr.sync.offset_s.toFixed(3)} s (${rr.labels_retimed} saved labels re-timed)` });
+          if (syncRef.current && Math.abs(syncRef.current.offset_s - rr.sync.offset_s) < 1e-6) { setSync(rr.sync); setSyncUnsaved(false); } setMsg({ kind: 'ok', text: `manual sync saved: offset ${rr.sync.offset_s.toFixed(3)} s (${rr.labels_retimed} saved labels re-timed)` });
         })
-        .catch((e) => setMsg({ kind: 'bad', text: `sync not saved: ${e instanceof Error ? e.message : e}` }));
+        .catch((e) => { setSyncUnsaved(true); setMsg({ kind: 'bad', text: `sync not saved: ${e instanceof Error ? e.message : e}` }); });
     }, 600);
   };
 
@@ -395,13 +396,14 @@ function LabelDrive({ driveId }: { driveId: string }) {
           <div class="row">
             <button type="button" disabled={!videoUrl} onClick={() => { const v = video.current; if (v) { if (v.paused) void v.play(); else v.pause(); } }}>{playing ? 'Pause' : 'Play'}</button>
             <input type="range" class="lbl-seek" min={0} max={video.current?.duration || 0} step={0.1} value={tVideo} disabled={!videoUrl}
-              onInput={(e) => seekVideo(Number((e.target as HTMLInputElement).value))} />
+              onInput={(e) => seekVideo(Number((e.target as HTMLInputElement).value))}
+              onChange={(e) => (e.target as HTMLInputElement).blur()} />
           </div>
           <div class="mono">video {fmtT(tVideo)} · drive {playhead != null ? fmtT(playhead) : '— (no sync)'} · {speedNow != null ? `${speedNow} km/h` : '— km/h'}</div>
         </div>
         <div class="lbl-side">
           <div class="card">
-            <div><strong>Sync</strong>{' '}
+            <div><strong>Sync</strong>{syncUnsaved && <> <span class="chip bad">not saved</span></>}{' '}
               {sync ? <span class="mono">{sync.method} · offset {sync.offset_s.toFixed(3)} s · drift {sync.drift_ppm} ppm{sync.peak_ratio != null ? ` · peak ×${sync.peak_ratio}` : ''}</span>
                 : <span class="chip warn">none</span>}</div>
             <p class="dim small">{sync ? '[ / ] nudge ±0.1 s (saved as manual).' : 'Run make sync DRIVE=… VIDEO=…, or: pause the video on the knuckle taps, click the tap spike on the trace, press t.'}
@@ -437,9 +439,9 @@ function LabelDrive({ driveId }: { driveId: string }) {
             <tr key={`${r.t_video_s}-${i}`} class={i === lastIdx ? 'sel' : ''}>
               <td><button type="button" class="lbl-t" disabled={!videoUrl} onClick={() => { seekVideo(r.t_video_s); lastRef.current = i; setLastIdx(i); }}>{fmtT(r.t_video_s)}</button></td>
               <td class="mono">{sync ? fmtT(videoToDrive(r.t_video_s, sync)) : '—'}</td>
-              <td><select value={r.class} onChange={(e) => updateRow(i, { class: (e.target as HTMLSelectElement).value as LabelClass })}>
+              <td><select value={r.class} onChange={(e) => { const el = e.target as HTMLSelectElement; updateRow(i, { class: el.value as LabelClass }); el.blur(); }}>
                 {Object.values(CLASS_KEYS).map((c) => <option value={c}>{c}</option>)}</select></td>
-              <td><select value={r.rating} onChange={(e) => updateRow(i, { rating: (e.target as HTMLSelectElement).value as LabelRow['rating'] })}>
+              <td><select value={r.rating} onChange={(e) => { const el = e.target as HTMLSelectElement; updateRow(i, { rating: el.value as LabelRow['rating'] }); el.blur(); }}>
                 {['', '1', '2', '3'].map((x) => <option value={x}>{x || '—'}</option>)}</select></td>
               <td><input class="lbl-in" value={r.catalog_id} onInput={(e) => updateRow(i, { catalog_id: (e.target as HTMLInputElement).value })} /></td>
               <td><input class="lbl-in wide" value={r.note} onInput={(e) => updateRow(i, { note: (e.target as HTMLInputElement).value })} /></td>

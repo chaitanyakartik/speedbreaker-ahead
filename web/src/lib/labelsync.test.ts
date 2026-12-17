@@ -30,8 +30,12 @@ describe('labelsync (CONTRACTS §10 clock)', () => {
     expect(traceRange(100, 25, 50, 60)).toEqual([100, 100]);
   });
   it('ignores keys typed into fields', () => {
-    expect(isTypingTarget({ tagName: 'input' } as unknown as EventTarget)).toBe(true);
-    expect(isTypingTarget({ tagName: 'SELECT' } as unknown as EventTarget)).toBe(true);
+    expect(isTypingTarget({ tagName: 'input', type: 'text' } as unknown as EventTarget)).toBe(true);
+    expect(isTypingTarget({ tagName: 'INPUT', type: 'password' } as unknown as EventTarget)).toBe(true);
+    expect(isTypingTarget({ tagName: 'TEXTAREA' } as unknown as EventTarget)).toBe(true);
+    // a scrub bar, a dropdown or a button keeps the label keys working
+    expect(isTypingTarget({ tagName: 'INPUT', type: 'range' } as unknown as EventTarget)).toBe(false);
+    expect(isTypingTarget({ tagName: 'SELECT' } as unknown as EventTarget)).toBe(false);
     expect(isTypingTarget({ tagName: 'DIV' } as unknown as EventTarget)).toBe(false);
     expect(isTypingTarget(null)).toBe(false);
   });
