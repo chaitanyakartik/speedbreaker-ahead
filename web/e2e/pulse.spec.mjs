@@ -221,6 +221,7 @@ try {
   console.log(`  Stop long-press release -> stop prompt done ${tSyncDone - tStopUp} ms (includes the scripted stop taps)`);
   console.log(`  stop prompt Done -> summary shown (finalise) ${tSummary - tSyncDone} ms`);
   console.log(`  Export click -> zip saved ${tSaved - tExport} ms`);
+  console.log(`  TOTAL Stop long-press release -> zip saved ${tSaved - tStopUp} ms`);
   console.log(`  zip size ${zipBytes} bytes (${(zipBytes / 1024).toFixed(1)} KiB)`);
 
   // ---------- the zip ----------
@@ -244,6 +245,7 @@ try {
   check(mono, 'imu t_mono_ms strictly increasing');
   console.log(`  imu samples ${nImu} (${drive.imu_rate_hz_measured} Hz), GPS fixes ${nGps}, with speed ${nSpeed}, with heading ${nHead}, lat nulled ${nNull}`);
   check(nSpeed > nGps / 2 && nHead > nGps / 2, 'GPS coords.speed and coords.heading reached the chunks');
+  console.log(`  IMU clock used by the recorder: ${drive.client_log.filter((l) => l.type === 'imu_clock').map((l) => l.source).join(', ') || 'not logged'}`);
   check(drive.privacy_trim_m === (SOAK ? TRIM_M : 0), `privacy_trim_m ${drive.privacy_trim_m}`);
   if (SOAK) check(nNull > 0, `privacy trim nulled ${nNull} fixes`); else check(nNull === 0, 'no fix trimmed (start on route)');
   check(pulses.length === PULSE_AT.length, `${pulses.length} bumps injected`);
@@ -287,6 +289,10 @@ try {
   }
   const extra = dets.filter((d) => !used.has(d.det_id));
   console.log(`  bumps ${pulses.length} (outside trim ${outside}), matched ${matched}, matched outside trim ${matchedOutside}, unmatched detections ${extra.length}`);
+  const nOk = dets.filter((d) => HAZARD.has(d.class) && d.gps_ok).length;
+  const hits = Number((procOut.match(/hits: (\d+)/) || [])[1]);
+  console.log(`  merge hits ${hits} vs hazard-class gps_ok detections ${nOk} (only gps_ok detections may become hazards)`);
+  check(hits === nOk, `merge used only gps_ok detections (hits ${hits} = ${nOk})`);
   for (const d of extra) console.log(`    unmatched: ${d.class} at ${((d.t_ms - tMove) / 1000).toFixed(2)} s of driving, gps_ok=${d.gps_ok}, lat=${d.lat}`);
   if (!SOAK) check(matched >= 3, `>= 3 bumps detected in place (${matched})`);
 } catch (e) {
