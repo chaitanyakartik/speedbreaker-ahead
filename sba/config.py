@@ -80,26 +80,99 @@ def git_sha() -> str:
         return "unknown"
 
 
-def make_ports():
-    """Adapter factory: each port picked by its own env var; default all-local (STACK-LOCAL §5)."""
+STORAGE_KINDS = ("local", "s3")
+STORE_KINDS = ("sqlite", "dynamodb")
+WORKFLOW_KINDS = ("inproc", "stepfunctions", "deferred")
+
+
+def check_combination(storage_kind: str, store_kind: str, wf_kind: str) -> None:
+    """Refuse unknown adapter names. Inside Lambda (AWS_LAMBDA_FUNCTION_NAME set) refuse anything but
+    s3 + dynamodb + stepfunctions|deferred: a Lambda has no lasting disk or process (STACK-LOCAL §8). On the laptop
+    any mix works, but an AWS adapter needs exactly AWS_PROFILE=winterhacks AWS_REGION=ap-south-1."""
+    for name, val, ok in (("SBA_STORAGE", storage_kind, STORAGE_KINDS), ("SBA_STORE", store_kind, STORE_KINDS),
+                          ("SBA_WORKFLOW", wf_kind, WORKFLOW_KINDS)):
+        if val not in ok:
+            raise ValueError(f"{name}={val!r}: must be one of {', '.join(ok)}")
+    if env("AWS_LAMBDA_FUNCTION_NAME"):
+        if storage_kind != "s3" or store_kind != "dynamodb" or wf_kind not in ("stepfunctions", "deferred"):
+            raise RuntimeError(
+                f"inside Lambda only SBA_STORAGE=s3, SBA_STORE=dynamodb, SBA_WORKFLOW=stepfunctions|deferred are "
+                f"valid (got {storage_kind}, {store_kind}, {wf_kind}); STACK-LOCAL §8")
+    elif storage_kind == "s3" or store_kind == "dynamodb" or wf_kind == "stepfunctions":
+        # On the laptop an AWS adapter runs with the owner's credentials: only ever the one profile (CLAUDE.md).
+        if env("AWS_PROFILE") != "winterhacks" or env("AWS_REGION") != "ap-south-1":
+            raise RuntimeError("an AWS adapter on the laptop needs AWS_PROFILE=winterhacks AWS_REGION=ap-south-1 "
+                               "(CLAUDE.md); got AWS_PROFILE=" + (env("AWS_PROFILE") or "<unset>"))
+
+
+def make_storage(kind: str):
+    if kind == "s3":
+        from sba.adapters.aws.s3_storage import S3Storage
+
+        return S3Storage(env("SBA_BUCKET_RAW"), env("SBA_BUCKET_PUBLIC"), region=env("AWS_REGION") or None,
+                         public_base=env("SBA_PUBLIC_BASE"))
     from sba.adapters.local.fs_storage import FsStorage
+
+    return FsStorage(data_dir(), api_base=env("SBA_API_BASE", "/v1"))
+
+
+def make_store(kind: str):
+    if kind == "dynamodb":
+        from sba.adapters.aws.dynamo_store import DynamoStore
+
+        return DynamoStore(env("SBA_TABLE"), region=env("AWS_REGION") or None)
     from sba.adapters.local.sqlite_store import SqliteStore
 
-    storage_kind = env("SBA_STORAGE", "local")
-    store_kind = env("SBA_STORE", "sqlite")
-    wf_kind = env("SBA_WORKFLOW", "inproc")
-    if storage_kind != "local" or store_kind != "sqlite":
-        raise NotImplementedError("AWS adapters are not built yet (W5); use SBA_STORAGE=local SBA_STORE=sqlite")
-    storage = FsStorage(data_dir(), api_base=env("SBA_API_BASE", "/v1"))
     sqlite_path = Path(env("SBA_SQLITE_PATH", str(data_dir() / "sba.db")))
     if not sqlite_path.is_absolute():
         sqlite_path = REPO_ROOT / sqlite_path
-    store = SqliteStore(sqlite_path)
+    return SqliteStore(sqlite_path)
+
+
+def make_workflow(kind: str, ports):
+    if kind == "stepfunctions":
+        from sba.adapters.aws.sfn_workflow import SfnWorkflow
+
+        return SfnWorkflow(ports, env("SBA_PIPELINE_ARN"), region=env("AWS_REGION") or None)
     from sba.adapters.local.inproc_workflow import InprocWorkflow
 
-    ports = Ports(storage=storage, store=store, workflow=None, params=load_params())
-    ports.workflow = InprocWorkflow(ports, mode=wf_kind, sync=env("SBA_WORKFLOW_SYNC", "0") == "1")
+    return InprocWorkflow(ports, mode=kind, sync=env("SBA_WORKFLOW_SYNC", "0") == "1")
+
+
+def make_ports():
+    """Adapter factory: each port picked by its own env var; default all-local (STACK-LOCAL §5, §8).
+    SBA_STORAGE=local|s3, SBA_STORE=sqlite|dynamodb, SBA_WORKFLOW=inproc|stepfunctions|deferred. Any mix works on the
+    laptop; inside Lambda only the AWS combination does (`check_combination`)."""
+    storage_kind = env("SBA_STORAGE", "local")
+    store_kind = env("SBA_STORE", "sqlite")
+    wf_kind = env("SBA_WORKFLOW", "inproc")
+    check_combination(storage_kind, store_kind, wf_kind)
+    ports = Ports(storage=make_storage(storage_kind), store=make_store(store_kind), workflow=None,
+                  params=load_params())
+    ports.workflow = make_workflow(wf_kind, ports)
     return ports
+
+
+_PASSCODE_CACHE: dict[str, str] = {}
+
+
+def write_passcode() -> str:
+    """The write passcode routes compare `x-sba-passcode` with. On AWS (`SBA_PASSCODE_PARAM` set, e.g.
+    `/sba/write-passcode`) it is the SSM SecureString, read once per process (once per Lambda cold start); otherwise
+    `SBA_WRITE_PASSCODE` from the environment / .env. Empty means writes are disabled."""
+    param = env("SBA_PASSCODE_PARAM")
+    if not param:
+        return env("SBA_WRITE_PASSCODE")
+    if param not in _PASSCODE_CACHE:
+        import boto3
+
+        ssm = boto3.client("ssm", region_name=env("AWS_REGION") or None)
+        _PASSCODE_CACHE[param] = ssm.get_parameter(Name=param, WithDecryption=True)["Parameter"]["Value"]
+    return _PASSCODE_CACHE[param]
+
+
+def reset_passcode_cache() -> None:
+    _PASSCODE_CACHE.clear()
 
 
 class Ports:

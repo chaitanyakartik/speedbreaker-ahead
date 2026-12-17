@@ -324,7 +324,9 @@ class Workflow(Protocol):
 # local: in-process runner over pipeline.definition (background thread; SBA_WORKFLOW_SYNC=1 in tests),
 #        writes the RUN# item step by step, so the local UI shows the same step list as the AWS graph
 # deferred: marks the drive "uploaded"; `make process DRIVE=…` runs it on the laptop later
-# aws:   states:StartExecution on the hand-written chain that mirrors the same definition (a test keeps them equal)
+# aws:   states:StartExecution on the hand-written chain that mirrors the same definition (a test keeps them equal);
+#        start writes the RUN# item, status() maps DescribeExecution + GetExecutionHistory to the same step list and
+#        writes the terminal status back to RUN# (sba/adapters/aws/sfn_workflow.py)
 
 class MapMatcher(Protocol):                                 # Tier 2 (F26)
     def snap(self, fixes: list[dict]) -> list[dict]: ...   # each: {t, lat, lon, snapped_lat, snapped_lon, confidence}
@@ -461,6 +463,8 @@ SBA_BUDGET_EMAIL=          # .env.aws only; passed as `cdk deploy -c budgetEmail
 AWS_REGION=ap-south-1
 AWS_PROFILE=winterhacks    # the only profile this repo uses (CLAUDE.md)
 SBA_BUCKET_RAW=  SBA_BUCKET_PUBLIC=  SBA_TABLE=  SBA_PIPELINE_ARN=
+SBA_API_URL=  SBA_CLOUDFRONT_DOMAIN=  SBA_PUBLIC_BASE=https://<cloudfront>  SBA_API_BASE_URL=https://<cloudfront>/v1
+SBA_PASSCODE_PARAM=/sba/write-passcode   # set in the api Lambda; config.write_passcode() reads SSM once per cold start
 SBA_POLLY_VOICE=Kajal  SBA_POLLY_ENGINE=neural
 # SBA_VOICE_ARN=  SBA_GEOFENCE_COLLECTION=sba-hazards     (Tier 2 / Tier 3)
 # web, build time
@@ -532,7 +536,7 @@ make prove        # the proof (offline, committed data) -> results/prove/
 | Geo / ahead | geohash cells around a cell edge; heading wrap 359°/1°; opposite carriageway silent; 20 m service lane silent; stationary; reversing | **`tests/vectors/ahead.json`, run by pytest and vitest** |
 | Timing | SPEC §7.2 worked table reproduced; spoken distance never exceeds the real one | vitest |
 | Packing [T3] | geofence properties within limits; hazard IDs match the Location pattern | pytest |
-| Contract | one test: a float → Decimal → float round trip through the DynamoDB adapter under moto | pytest + moto |
+| Contract | a float → Decimal → float round trip through the DynamoDB adapter under moto; one parametrised suite runs every StorageAdapter/HazardStore behaviour against the local and the AWS adapters; the pipeline gives equal hazards and passes on both (`make parity` comparison 2 in miniature) | pytest + moto |
 | Chain | the CDK chain's Task names equal `definition.STEPS`; (Tier 2) the Lambda bundle contains `sba/data/corridor.geojson` | pytest |
 | Order | the same 4 drives in 2 orders give identical hazards and passes after `rebuild` | pytest |
 | E2E | `make e2e` | pytest |

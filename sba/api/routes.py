@@ -74,7 +74,7 @@ def _body_json(body: bytes) -> dict:
 
 
 def _require_write(headers: dict) -> None:
-    want = config.env("SBA_WRITE_PASSCODE")
+    want = config.write_passcode()
     if not want:
         raise ApiError(403, "writes_disabled",
                        "writes are disabled: set SBA_WRITE_PASSCODE in .env on the laptop and restart the API")
