@@ -11,7 +11,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
-from aws_helpers import restore_environ, PUBLIC_BUCKET, RAW_BUCKET, REGION, TABLE, create_resources, fake_aws_env  # noqa: E402
+from aws_helpers import (PUBLIC_BUCKET, RAW_BUCKET, REGION, TABLE, create_resources,  # noqa: E402
+                         fake_aws_env, restore_environ)
 from fake_drives import straight_drive  # noqa: E402
 from pipeline_helpers import fake_detect_drive, fake_ports, ingest  # noqa: E402
 
