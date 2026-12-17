@@ -14,7 +14,7 @@
 // The saved zip is labelled nowhere as real data: it is a plumbing test for import-drive + process, not a drive.
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 const require = createRequire(import.meta.url);
@@ -55,7 +55,7 @@ try {
   await page.getByTestId('start').waitFor();
 
   // Synthetic devicemotion at ~60 Hz: gravity on y (phone upright), small noise, and an optional jolt.
-  await page.evaluate(() => {
+  const installPump = () => page.evaluate(() => {
     const w = window;
     w.__jolt = 0;
     const mk = (ag, a, rr) => {
@@ -75,6 +75,7 @@ try {
       window.dispatchEvent(mk({ x: n(), y: 9.81 + n(), z: 0.3 + n() + j }, { x: n(), y: n(), z: n() + j }, { alpha: n(), beta: n(), gamma: n() }));
     }, 1000 / 60);
   });
+  await installPump();
   const jolt = (n = 6) => page.evaluate((k) => { window.__jolt = k; }, n);
 
   if (ON_ROUTE) await page.locator('.toggle input').check();
@@ -111,7 +112,7 @@ try {
     }
     await sleep(1000);
   }
-  // Park: two identical fixes so the computed speed drops to 0 before Stop.
+  // Park: two near-identical fixes so the computed speed drops to 0 before Stop.
   const lastLat = START.latitude + (i * 10) / M_PER_DEG_LAT;
   await context.setGeolocation({ latitude: lastLat, longitude: START.longitude, accuracy: 5 });
   await sleep(1100);
@@ -143,7 +144,6 @@ try {
   check(/^[0-9A-HJKMNP-TV-Z]{26}\.sba\.zip$/.test(download.suggestedFilename()), `download name ${download.suggestedFilename()}`);
 
   // ---------- the zip, per CONTRACTS §2 ----------
-  const { readFileSync } = await import('node:fs');
   const files = unzipSync(new Uint8Array(readFileSync(OUT)));
   const names = Object.keys(files).sort();
   console.log(`  zip: ${names.join(', ')}`);
@@ -195,6 +195,39 @@ try {
   await page.getByTestId('drive-row').first().waitFor();
   const rowText = await page.getByTestId('drive-row').first().textContent();
   check(rowText.includes(drive.drive_id) && rowText.includes('on phone'), '/drives lists the drive as on phone');
+
+  // ---------- crash recovery: record ~12 s, reload mid-drive, finalise from /drives, export ----------
+  if ((process.env.SBA_E2E_RECOVERY ?? '1') !== '0') {
+    await page.goto(`${URL_BASE}/record`);
+    await installPump();
+    await page.getByTestId('start').click();
+    await page.getByTestId('dashcam-no').click();
+    for (let k = 0; k < 12; k++) {
+      await context.setGeolocation({ latitude: lastLat + (k * 3) / M_PER_DEG_LAT, longitude: START.longitude, accuracy: 5 });
+      await sleep(1000);
+    }
+    const lostId = (await page.locator('.record .mono').last().textContent()).trim();
+    await page.reload(); // the tab "crashes": no Stop
+    await page.goto(`${URL_BASE}/drives`);
+    const row = page.getByTestId('drive-row').filter({ hasText: lostId });
+    await row.waitFor();
+    check((await row.textContent()).includes('interrupted'), `reloaded drive ${lostId} shows as interrupted`);
+    await row.getByRole('button', { name: 'Finalise' }).click();
+    await row.getByText('on phone').waitFor({ timeout: 15_000 });
+    const [dl2] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), row.getByTestId('export').click()]);
+    const out2 = OUT.replace(/\.sba\.zip$/, '') + '-recovered.sba.zip';
+    await dl2.saveAs(out2);
+    const f2 = unzipSync(new Uint8Array(readFileSync(out2)));
+    const d2 = JSON.parse(strFromU8(f2['drive.json']));
+    const c2 = Object.keys(f2).filter((n) => n.startsWith('chunk-')).sort();
+    let n2 = 0;
+    for (const n of c2) n2 += JSON.parse(strFromU8(gunzipSync(f2[n]))).imu.t_mono_ms.length;
+    check(d2.drive_id === lostId && d2.n_chunks === c2.length && c2.length >= 1, `recovered drive: ${c2.length} chunk(s), n_chunks ${d2.n_chunks}`);
+    // A crash loses at most the last 5 s: ~12 s recorded, at least ~5 s must survive.
+    check(n2 > 5 * 40, `recovered ${n2} samples from the 5 s blocks`);
+    check(d2.client_log.some((l) => l.type === 'recovered_blocks'), 'client_log notes the recovery');
+    check(d2.ended_at != null && d2.imu_rate_hz_measured > 40, `recovered drive has ended_at and rate ${d2.imu_rate_hz_measured}`);
+  }
 } catch (e) {
   fails.push(String(e?.stack ?? e));
   console.log('ERROR', e);
