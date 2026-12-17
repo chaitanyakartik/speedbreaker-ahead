@@ -185,6 +185,7 @@ export function Record() {
     recorder.log('start', { motion_supported: motionSupported(), motion_needs_permission: motionNeedsPermission(), gps_supported: gpsSupported(), ua: navigator.userAgent });
     pMotion.then((r) => { session.permission = r; setPermission(r); recorder.log('motion_permission', { result: r }); });
     pWake.then((r) => recorder.log('wake_lock_request', { result: r }));
+    try { navigator.storage?.persist?.().then((r) => recorder.log('storage_persist', { granted: r }), () => {}); } catch { /* old browser */ }
     setPrompt('dashcam');
     void drive;
   };
