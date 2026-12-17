@@ -8,7 +8,7 @@ SBA     := $(PY) python -m
 PORT_API := $(or $(call envval,SBA_PORT_API),8731)
 PORT_WEB := $(or $(call envval,SBA_PORT_WEB),8732)
 SBA_NGROK_DOMAIN := $(or $(SBA_NGROK_DOMAIN),$(call envval,SBA_NGROK_DOMAIN))
-SBA_DATA_DIR := $(or $(call envval,SBA_DATA_DIR),./.sba-data)
+SBA_DATA_DIR ?= $(or $(call envval,SBA_DATA_DIR),./.sba-data)
 
 .PHONY: help setup dev api web tunnel preview web-build test test-py test-web e2e prove prove-sim process rebuild \
         import-drive import-sensorlogger synth freeze-params bundle secrets-scan clips-polly synth-cdk bundle clean-data
