@@ -1,0 +1,6 @@
+{
+  "dev": [],
+  "test": [],
+  "written_at": "",
+  "note": "Template (docs/CONTRACTS.md §13). Copy to data/split.json and fill by hand from the LEARNINGS split line; no tool writes it. dev = D1 (first 2 laps each way), test = every later lap."
+}
