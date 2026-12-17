@@ -8,7 +8,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
-from aws_helpers import PUBLIC_BUCKET, RAW_BUCKET, REGION, TABLE, create_resources, fake_aws_env  # noqa: E402
+from aws_helpers import restore_environ, PUBLIC_BUCKET, RAW_BUCKET, REGION, TABLE, create_resources, fake_aws_env  # noqa: E402
 from pipeline_helpers import fake_ports  # noqa: E402
 
 import aws_guard  # noqa: E402
@@ -18,6 +18,11 @@ import voice_aws  # noqa: E402
 REAL_METRICS = {"provenance": "real", "params_hash": "sha256:x", "n_drives": 2,
                 "headline": {"precision": {"k": 3, "n": 4}, "recall": {"k": 3, "n": 5}},
                 "per_drive": [{"drive_id": "01JF", "rate_hz": 59.5}]}
+
+
+@pytest.fixture(autouse=True)
+def _restore_environ():
+    yield from restore_environ()
 
 
 @pytest.fixture

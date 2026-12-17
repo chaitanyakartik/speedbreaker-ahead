@@ -11,13 +11,18 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
-from aws_helpers import ACCOUNT, PUBLIC_BUCKET, RAW_BUCKET, REGION, TABLE, create_resources, fake_aws_env  # noqa: E402
+from aws_helpers import restore_environ, ACCOUNT, PUBLIC_BUCKET, RAW_BUCKET, REGION, TABLE, create_resources, fake_aws_env  # noqa: E402
 
 import aws_guard  # noqa: E402
 import outputs_to_env  # noqa: E402
 import smoke_aws  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture(autouse=True)
+def _restore_environ():
+    yield from restore_environ()
 
 
 @pytest.fixture

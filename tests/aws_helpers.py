@@ -70,3 +70,13 @@ def aws_ports(params=None, workflow="inproc", public_base=""):
                   store=DynamoStore(TABLE, region=REGION), workflow=None, params=params or load_params())
     ports.workflow = InprocWorkflow(ports, mode=workflow, sync=True)
     return ports
+
+
+def restore_environ():
+    """A generator for an autouse fixture: tools load .env.aws straight into os.environ; put it back afterwards."""
+    import os
+
+    saved = dict(os.environ)
+    yield
+    os.environ.clear()
+    os.environ.update(saved)
