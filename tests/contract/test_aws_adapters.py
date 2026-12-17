@@ -213,6 +213,16 @@ def test_lambda_guard_in_make_ports(aws, monkeypatch):
     assert config.make_ports().workflow.kind == "deferred"
 
 
+def test_pipeline_lambda_ports_need_no_pipeline_arn(aws, monkeypatch):
+    """The step Lambdas get SBA_WORKFLOW=stepfunctions but no SBA_PIPELINE_ARN (compute_stack.py base_env)."""
+    monkeypatch.setenv("AWS_LAMBDA_FUNCTION_NAME", "sba-detect")
+    _aws_env(monkeypatch, workflow="stepfunctions", arn="")
+    p = config.make_ports()
+    assert p.workflow.kind == "stepfunctions"
+    with pytest.raises(ValueError, match="SBA_PIPELINE_ARN"):
+        p.workflow.start("x-a1", {"drive_id": "x"})
+
+
 # ---------------- passcode from SSM ----------------
 def test_passcode_from_ssm_cached(aws, monkeypatch):
     import boto3

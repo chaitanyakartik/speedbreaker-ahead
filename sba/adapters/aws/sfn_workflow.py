@@ -107,18 +107,32 @@ class SfnWorkflow:
     kind = "stepfunctions"
 
     def __init__(self, ports, state_machine_arn: str, region: str | None = None, client=None):
-        if not state_machine_arn or ":stateMachine:" not in state_machine_arn:
-            raise ValueError("SfnWorkflow needs the pipeline state machine ARN (SBA_PIPELINE_ARN)")
+        """The ARN is checked on first use, not here: the pipeline step Lambdas build the same ports
+        (SBA_WORKFLOW=stepfunctions) without SBA_PIPELINE_ARN, and never start or read a run."""
         self.ports = ports
-        self.state_machine_arn = state_machine_arn
-        if client is None:
+        self.state_machine_arn = state_machine_arn or ""
+        self.region = region
+        self._client = client
+
+    @property
+    def sfn(self):
+        if self._client is None:
             import boto3
 
-            client = boto3.client("stepfunctions", region_name=region or state_machine_arn.split(":")[3])
-        self.sfn = client
+            self._client = boto3.client("stepfunctions", region_name=self.region or self._arn().split(":")[3])
+        return self._client
+
+    @sfn.setter
+    def sfn(self, client):
+        self._client = client
+
+    def _arn(self) -> str:
+        if ":stateMachine:" not in self.state_machine_arn:
+            raise ValueError("SBA_WORKFLOW=stepfunctions needs the pipeline state machine ARN (SBA_PIPELINE_ARN)")
+        return self.state_machine_arn
 
     def execution_arn(self, run_id: str) -> str:
-        return self.state_machine_arn.replace(":stateMachine:", ":execution:", 1) + ":" + run_id
+        return self._arn().replace(":stateMachine:", ":execution:", 1) + ":" + run_id
 
     @staticmethod
     def _code(e) -> str:
