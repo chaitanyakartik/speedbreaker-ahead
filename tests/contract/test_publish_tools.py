@@ -8,7 +8,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
-from aws_helpers import restore_environ, PUBLIC_BUCKET, RAW_BUCKET, REGION, TABLE, create_resources, fake_aws_env  # noqa: E402
+from aws_helpers import (ACCOUNT, PUBLIC_BUCKET, RAW_BUCKET, REGION, TABLE, create_resources,  # noqa: E402
+                         fake_aws_env, restore_environ)
 from pipeline_helpers import fake_ports  # noqa: E402
 
 import aws_guard  # noqa: E402
@@ -82,7 +83,7 @@ def stub_any():
 
 
 def _dist(i, domain):
-    return {"Id": i, "ARN": f"arn:aws:cloudfront::123456789012:distribution/{i}", "ETag": "e", "Status": "Deployed",
+    return {"Id": i, "ARN": f"arn:aws:cloudfront::{ACCOUNT}:distribution/{i}", "ETag": "e", "Status": "Deployed",
             "LastModifiedTime": "2026-12-19T04:00:00Z", "DomainName": domain, "Aliases": {"Quantity": 0},
             "Origins": {"Quantity": 1, "Items": [{"Id": "o", "DomainName": "b.s3.amazonaws.com"}]},
             "DefaultCacheBehavior": {"TargetOriginId": "o", "ViewerProtocolPolicy": "allow-all"},

@@ -27,6 +27,8 @@ STACK-LOCAL §13).
 | httpx | BSD-3-Clause | API tests |
 | aws-cdk-lib, constructs | Apache-2.0 | `infra/` (synth only so far) |
 | aws-cdk (CLI, npm, in `infra/`) | Apache-2.0 | `cdk synth` |
+| boto3, botocore | Apache-2.0 (package metadata, checked 2026-12-18) | AWS adapters and the owner-run AWS tools (`aws` extra); the Lambda runtime provides its own copy |
+| moto | Apache-2.0 (package metadata, checked 2026-12-18) | tests: in-process mocks of S3, DynamoDB, Step Functions, SSM (no real AWS) |
 
 ## Map data
 - OpenStreetMap tile server (Tier 1 base map): data © OpenStreetMap contributors, ODbL. The attribution is shown on the
