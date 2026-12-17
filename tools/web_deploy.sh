@@ -22,6 +22,7 @@ val() { grep -E "^$1=" "$ENV_AWS" | tail -1 | cut -d= -f2- | sed -e 's/[[:space:
 BUCKET="$(val SBA_BUCKET_PUBLIC)"
 DOMAIN="$(val SBA_CLOUDFRONT_DOMAIN)"
 [ -n "$BUCKET" ] && [ -n "$DOMAIN" ] || { echo "SBA_BUCKET_PUBLIC / SBA_CLOUDFRONT_DOMAIN missing in $ENV_AWS" >&2; exit 2; }
+[[ "$BUCKET" =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ ]] || { echo "SBA_BUCKET_PUBLIC is not a bucket name: '$BUCKET'" >&2; exit 2; }
 [ -f "$DIST/index.html" ] || { echo "no $DIST/index.html: run make web-build ENV=aws first" >&2; exit 2; }
 
 P=(--profile winterhacks --region ap-south-1)
