@@ -54,6 +54,8 @@ Sensor Logger exports go through `make import-sensorlogger ZIP=…`, which write
 - `track.json`: `{"schema":"sba.track/1","drive_id","rate_hz","profile":"hi"|"lo","level":0|1,"orient_ok",
   "mount_moved","imu_rate_hz_measured","t0_epoch_ms","fixes":[[t_epoch_ms, lat, lon, acc_m, speed_mps, heading_deg,
   gps_ok, seg_break_before]]}` (1 Hz fixes after clock mapping; `speed_mps` and `heading_deg` filled in per SPEC §8.3).
+  The detector also returns `clock`, `orientation`, `n_segments`, `warnings`, `provenance`, `detector_version` and
+  `params_hash` in `track.json`.
 - `imu50.npz`: SPEC §14.3 columns (`t_ms` epoch, `a_v_hp`, `a_v_lf`, `w_yaw`, `speed_mps`, `dvdt_mps2`, `lat`, `lon`,
   `heading_deg`, `mask` bits: 1 gps_ok, 2 orient_ok, 4 turn, 8 braking, 16 slow, 32 interp, 64 segment_break).
 - `detections.json`: a list of SPEC §14.4 records (Tier 1 fields only; `snapped_*`, `seg_id`, `chainage_m` null).
@@ -110,3 +112,11 @@ labelled "placeholder voice".
 ## 8. API
 Exactly STACK-LOCAL §7. The local server also serves the public namespace as static files at `/packs/*` and
 `/voice/*` (**ADDED**), so Vite can proxy `/v1`, `/packs` and `/voice` to one place.
+
+## 9. Committed test drives for `make prove` **ADDED**
+Until `freeze-fixture` exists, a labelled drive is committed as `data/drives/<id>/` holding the export layout (§2:
+`drive.json` + `chunk-*.json.gz`) plus `labels.csv` (SPEC §14.8) and optional `sync.json`. STACK-LOCAL §2 names
+Parquet (`imu.parquet`, `gps.parquet`); if `freeze-fixture` moves to Parquet, `sba/eval/prove.py` must read it in the
+same commit. `data/expected.json` is the `headline` block of `results/prove/metrics.json`, written by the owner, never by
+a tool. Only `breaker` detections are scored; matches to `other`/`rumble`/`seen_not_crossed` labels are counted
+separately, never as false alarms.
