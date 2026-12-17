@@ -84,7 +84,7 @@ try {
       SBA_PORT_API: String(PORT_API), SBA_PORT_WEB: String(PORT_WEB),
     };
     const api = startProc('api', 'uv', ['run', '--python', '3.12', 'uvicorn', 'sba.api.local_server:app', '--host', '127.0.0.1', '--port', String(PORT_API)], { cwd: REPO, env });
-    const web = startProc('web', 'npx', ['vite', 'preview', '--port', String(PORT_WEB), '--host', '127.0.0.1', '--strictPort'], { cwd: WEB_DIR, env });
+    const web = startProc('web', 'npx', ['vite', 'preview', '--port', String(PORT_WEB), '--host', '127.0.0.1', '--strictPort', '--bypass-lock'], { cwd: WEB_DIR, env });
     await waitFor(`http://127.0.0.1:${PORT_API}/v1/health`, 60_000, api);
     await waitFor(`${URL_BASE}/v1/health`, 30_000, web);
     console.log(`  servers up: API :${PORT_API}, preview :${PORT_WEB}, data ${DATA}`);
