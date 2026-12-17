@@ -103,27 +103,28 @@ export function UploadSettings({ compact, editing }: { compact?: boolean; editin
   const [val, setVal] = useState('');
   const [auto, setAutoS] = useState(getAuto());
   const [edit, setEdit] = useState(!have || !!editing);
+  const locked = controlsLocked(useStatus()); // SPEC §3.1: no controls above 10 km/h
   const save = () => { setPasscode(val.trim()); setHave(!!val.trim()); setVal(''); setEdit(false); };
   return (
     <div class={compact ? '' : 'card'} data-testid="upload-settings">
       {!compact && <h3 style="margin:0 0 8px">Upload settings</h3>}
       {edit ? (
         <div class="row">
-          <input type="password" autocomplete="off" placeholder="Upload passcode" value={val} data-testid="upload-passcode"
+          <input type="password" autocomplete="off" placeholder="Upload passcode" value={val} data-testid="upload-passcode" disabled={locked}
             onInput={(e) => setVal((e.target as HTMLInputElement).value)}
             style="flex:1 1 160px;min-height:44px;font:inherit;padding:8px 10px;border-radius:10px;border:1px solid #444;background:#111;color:var(--fg)" />
-          <button type="button" class="primary" disabled={!val.trim()} onClick={save} data-testid="upload-passcode-save">Save</button>
-          {have && <button type="button" onClick={() => setEdit(false)}>Cancel</button>}
+          <button type="button" class="primary" disabled={locked || !val.trim()} onClick={save} data-testid="upload-passcode-save">Save</button>
+          {have && <button type="button" disabled={locked} onClick={() => setEdit(false)}>Cancel</button>}
         </div>
       ) : (
         <div class="row small">
           <span class="dim">Passcode saved on this phone.</span>
-          <button type="button" onClick={() => setEdit(true)}>Change</button>
+          <button type="button" disabled={locked} onClick={() => setEdit(true)}>Change</button>
         </div>
       )}
       {!compact && (
         <label class="toggle" style="margin-top:8px">
-          <input type="checkbox" checked={auto} data-testid="upload-auto"
+          <input type="checkbox" checked={auto} data-testid="upload-auto" disabled={locked}
             onChange={(e) => { const on = (e.target as HTMLInputElement).checked; setAuto(on); setAutoS(on); }} />
           <span>Upload automatically when online <span class="dim small">(off: tap Upload per drive; Export drive works either way)</span></span>
         </label>

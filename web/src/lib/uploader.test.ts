@@ -233,6 +233,23 @@ describe('runUpload', () => {
     expect([...srv.blobs.keys()].sort()).toEqual([0, 1, 2]);
   });
 
+  it('an HTML 404 / 401 from a tunnel (not the API envelope) is transient: done chunks are kept', async () => {
+    const srv = new FakeServer();
+    let k = 0;
+    srv.fault = (r) => {
+      if (r.url.includes('/chunks/1/url') && k++ < 2) return new Response('<html>tunnel offline</html>', { status: k === 1 ? 404 : 401, headers: { 'content-type': 'text/html' } });
+    };
+    const { d, sleeps } = deps(srv);
+    const seen: number[][] = [];
+    d.onChange = (rec) => seen.push(rec.done);
+    const rec = await runUpload(ID, d);
+    expect(rec.phase).toBe('processed');
+    expect(sleeps.slice(0, 2)).toEqual([1000, 2000]);
+    expect(seen.every((dn, i) => i === 0 || dn.length >= seen[i - 1].length)).toBe(true); // done never shrank
+    expect(srv.count((r) => isBlob(r) && r.url.includes('chunk-00000'))).toBe(1);
+    expect(srv.count((r) => r.method === 'PUT' && r.url.endsWith(`/drives/${ID}`))).toBe(1);
+  });
+
   it('never sends the passcode (or the ngrok header) to a presigned URL on another origin', async () => {
     const srv = new FakeServer();
     srv.mode = 's3';

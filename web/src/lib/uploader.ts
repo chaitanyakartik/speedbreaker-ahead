@@ -215,9 +215,17 @@ function errText(r: Reply): string {
 
 function classify(r: Reply): void {
   if (r.status >= 200 && r.status < 300) return;
+  const code = (r.body?.error as { code?: string } | undefined)?.code;
+  // Not the API's own {"error": {...}} envelope: a tunnel / proxy / offline page (ngrok answers for an offline laptop
+  // too). Never final, never "lost": back off and try again.
+  if (!code) throw new Transient(`HTTP ${r.status} (not from the API)`);
   if (r.status === 408 || r.status === 425 || r.status === 429 || r.status >= 500) throw new Transient(`HTTP ${r.status}`);
-  if (r.status === 404) throw new Lost(errText(r));
+  if (r.status === 404 && code === 'not_found') throw new Lost(errText(r));
   throw new Fatal(errText(r));
+}
+
+function parseJson(text: string): Record<string, unknown> | null {
+  try { const o = text ? JSON.parse(text) : null; return o && typeof o === 'object' ? o : null; } catch { return null; }
 }
 
 export async function runUpload(id: string, deps: UploadDeps): Promise<UploadRec> {
@@ -252,10 +260,8 @@ export async function runUpload(id: string, deps: UploadDeps): Promise<UploadRec
     const headers: Record<string, string> = { ...NGROK, 'x-sba-passcode': passcode };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     const r = await timed(deps.fetch, url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store' }, timeout);
-    const text = r.text;
-    let parsed: Record<string, unknown> | null = null;
-    try { parsed = text ? JSON.parse(text) : null; } catch { parsed = null; }
-    if (r.ok && (parsed === null || typeof parsed !== 'object')) {
+    const parsed = parseJson(r.text);
+    if (r.ok && parsed === null) {
       // a 2xx that is not JSON is the ngrok warning page or the SPA's index.html: retry later
       throw new Transient('the server answered with a web page, not JSON');
     }
@@ -287,7 +293,7 @@ export async function runUpload(id: string, deps: UploadDeps): Promise<UploadRec
           const pr = await timed(deps.fetch, target, { method: 'PUT', headers, body: c.gz as BodyInit }, to.put);
           if (!pr.ok) {
             if (pr.status === 403 && !sendsPasscode(target, deps.apiBase, deps.pageOrigin)) throw new Transient('presigned URL refused (expired?)');
-            classify({ status: pr.status, body: null });
+            classify({ status: pr.status, body: sendsPasscode(target, deps.apiBase, deps.pageOrigin) ? parseJson(pr.text) : null });
           }
           done.add(c.seq);
           await save({ done: [...done].sort((a, b) => a - b), retries: 0, last_error: null, next_retry_at: null });
