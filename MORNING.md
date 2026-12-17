@@ -33,8 +33,9 @@ chain test that runs after `make synth-cdk`, where it passes; 92 web tests passe
   browser-recorded drive has produced a detection yet: its injected motion had no humps.
 
 ## 1b. Second session (after you went to bed): what was added
-All of it is on `overnight-1`, merged without squashing, and green on a fresh clone: `make test` gives 304 Python
-passed / 1 skipped, and 115 web tests.
+All of it is on `overnight-1`, merged without squashing. Each agent's branch was merged and tested in turn.
+Browser checks: `web/e2e/record.spec.mjs` (record → export), `upload.spec.mjs` (record → upload → processed), and
+`demo.spec.mjs` (the desk demo speaks a warning within 2 clicks).
 
 **Bugs found by an independent review of the first session's code, now fixed** (in `docs/LEARNINGS.md`):
 1. **A page suspension mid-drive moved every detection.** iOS can stop the page clock while the screen is locked. In
@@ -44,6 +45,13 @@ passed / 1 skipped, and 115 web tests.
    In SIMULATED stop-and-go this gave 10 false `bump_unknown` events, and gives 1 after the fix.
 3. **Two-wheeler drives used car settings.** The phone writes `two_wheeler`, the params say `two-wheeler`.
 4. **`make process` now prints the detector's warnings,** such as a clock step or `mount_moved`.
+
+**A second review, of the newly added code, found more:**
+5. **Labels after a page suspension were late by the whole pause.** The sync and label time axis now runs on wall time
+   through the same piecewise clock. In a SIMULATED 20 s pause this went from 1 TP / 2 FP / 2 FN to 3 TP / 0 FP / 0 FN.
+6. **freeze-fixture now crops positions only,** keeping speed and heading.
+7. **ffmpeg now pads audio that starts late,** so offsets follow the video clock.
+8. **A failed run now stores the error as text,** so the phone no longer shows "[object Object]".
 
 **Five deploy blockers found with moto, fixed before any deploy:**
 - Step Functions lost `drive_id` between Lambda steps.
@@ -64,8 +72,11 @@ make dev   # then open the URL printed by: make label DRIVE=<id>
 #   open the dashcam file in the page (it never leaves the laptop), passcode, fwd/rev,
 #   keys b p r o s (+1/2/3 rating), arrows step 0.1 s, space play, backspace undo; Save. Detections are never shown.
 make prove DRIVE=<id>                                # prints this lap's TP/FP/FN; writes nothing
-# after tuning on D1 only:
-make freeze-params VERSION=p2-frozen                 # prints the hash + the exact LEARNINGS line to paste
+# BEFORE the first lap: cp data/split.example.json data/split.json, then fill in dev (D1 ids) and test by hand
+# (the LEARNINGS line stays the record). make prove skips dev drives; make tune reads ONLY dev drives.
+make tune                                            # D1 sweep of k_sigma / T_min / braking rule + suggested grade cuts
+# copy sba/params/default.json to tuned.json, set the chosen values by hand, then:
+make freeze-params PARAMS=tuned.json VERSION=p2-frozen   # prints the hash + the exact LEARNINGS line to paste
 #   then set SBA_PARAMS=sba/params/frozen.json in .env, make rebuild, make prove
 ```
 - **Uploader:** Upload works from My drives, with resume, retries and a passcode card. "Upload automatically" is OFF by

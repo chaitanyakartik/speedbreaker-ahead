@@ -26,3 +26,17 @@ Every decision the docs did not cover is a dated line in `docs/LEARNINGS.md`. Th
 - gitleaks flagged a localStorage key name as an API key. That one string is allowlisted.
 - The detector's literal hit-length and rumble rules misclassified smooth humps in SIMULATED runs. They were changed and
   flagged for the owner to accept or revert; the params were never touched.
+
+## Second overnight session (Dec 18, early hours, after the owner went to bed)
+- **Asked of Claude:** "a few hours of crunching".
+- **Built:** sync, the blind `/label` page, `freeze-fixture` and `freeze-params`; the phone uploader; generated sounds
+  and the macOS voice fallback; the AWS adapters and the owner-run AWS scripts (moto only, no AWS calls); `make tune`.
+- **How:** worktree sub-agents, merged without squashing.
+- **Two independent read-only reviews** reproduced bugs on SIMULATED data before any fix. The integrator fixed:
+  - clock mapping across iOS page suspensions;
+  - the noise background after a pull-away;
+  - the label time axis;
+  - five deploy blockers (Step Functions state passing, IAM, the smoke function, pack float types, run
+    reconciliation).
+
+  Each fix has a regression test and a LEARNINGS line.
