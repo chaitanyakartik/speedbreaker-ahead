@@ -1,4 +1,355 @@
-// Owner: recorder. Stub from the contracts commit; replaced by the component build.
+// /record (SPEC §5.1, §6.3). The passenger records a drive.
+// One Start tap runs, synchronously inside the click handler: motion permission -> (audio unlock: the warner's) ->
+// wake lock -> geolocation watch, then the recorder starts at once. IMU is recorded even with no GPS fix.
+// Above 10 km/h (SPEC §3.1) only the label pad and the Stop long-press work.
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { controlsLocked, useStatus } from '../lib/status';
+import { recorder, useRecorder, type Mount, type VehicleClass } from '../lib/recorder';
+import { listDrives, type DriveRec } from '../lib/idb';
+import { motionNeedsPermission, motionSupported, peakAbsA, requestMotionPermission, useMotion, type MotionPermission } from '../lib/sensors';
+import { gpsErrorText, gpsSupported, startGps, stopGps, useGps } from '../lib/gps';
+import { NO_WAKELOCK_FIX, releaseWakeLock, requestWakeLock } from '../lib/wakelock';
+import { ExportPanel, fmtBytes, fmtDur } from './drives';
+
+const PREFS_KEY = 'sba.record.prefs.v1';
+interface Prefs { vehicle: VehicleClass; mount: Mount; startOnRoute: boolean }
+function loadPrefs(): Prefs {
+  try {
+    const p = JSON.parse(localStorage.getItem(PREFS_KEY) ?? 'null');
+    if (p && p.vehicle && p.mount) return { vehicle: p.vehicle, mount: p.mount, startOnRoute: !!p.startOnRoute };
+  } catch { /* none */ }
+  return { vehicle: 'car', mount: 'rigid', startOnRoute: false };
+}
+function savePrefs(p: Prefs) { try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch { /* private mode */ } }
+
+const SYNC_AUTO_MS = 8000; // the sync prompt closes itself, so it can never block under the speed lock
+
+type Prompt = null | 'dashcam' | 'tap-start' | 'tap-stop';
+
+// Survives route changes (the recorder is a singleton; so is what the page asked about the dashcam).
+const session = { dashcam: false, summary: null as DriveRec | null, permission: null as MotionPermission | null };
+
+function Seg<T extends string>({ value, options, onChange, disabled, label }:
+  { value: T; options: [T, string][]; onChange: (v: T) => void; disabled?: boolean; label: string }) {
+  return (
+    <div class="seg" role="radiogroup" aria-label={label}>
+      {options.map(([v, text]) => (
+        <button type="button" role="radio" aria-checked={value === v} class={value === v ? 'on' : ''}
+          disabled={disabled} onClick={() => onChange(v)}>{text}</button>
+      ))}
+    </div>
+  );
+}
+
+/** 2 s long-press (pointer events; works with a gloved finger and with Playwright's mouse). */
+function LongPress({ ms, onDone, children, disabled }: { ms: number; onDone: () => void; children: preact.ComponentChildren; disabled?: boolean }) {
+  const [pressing, setPressing] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancel = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; setPressing(false); };
+  useEffect(() => cancel, []);
+  return (
+    <button
+      type="button"
+      class={`longpress ${pressing ? 'pressing' : ''}`}
+      style={`--lp-ms:${ms}ms`}
+      disabled={disabled}
+      data-testid="stop"
+      onPointerDown={(e) => {
+        e.preventDefault();
+        if (timer.current) return;
+        setPressing(true);
+        timer.current = setTimeout(() => { timer.current = null; setPressing(false); onDone(); }, ms);
+      }}
+      onPointerUp={cancel}
+      onPointerCancel={cancel}
+      onPointerLeave={cancel}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <span class="lpfill" aria-hidden="true" />
+      <span class="lptext">{children}</span>
+    </button>
+  );
+}
+
+function SyncTapPrompt({ phase, onClose }: { phase: 'start' | 'stop'; onClose: (peak: number | null) => void }) {
+  const [t0] = useState(() => performance.now());
+  const [, tick] = useState(0);
+  const closed = useRef(false);
+  const close = () => {
+    if (closed.current) return;
+    closed.current = true;
+    onClose(peakAbsA(60_000, t0));
+  };
+  useEffect(() => {
+    const id = setInterval(() => tick((n) => n + 1), 200);
+    const auto = setTimeout(close, SYNC_AUTO_MS);
+    return () => { clearInterval(id); clearTimeout(auto); };
+  }, []);
+  const left = Math.max(0, Math.ceil((SYNC_AUTO_MS - (performance.now() - t0)) / 1000));
+  const peak2 = peakAbsA(2000, t0);
+  const peakAll = peakAbsA(60_000, t0);
+  return (
+    <div class="overlay" role="dialog" aria-label="Sync tap">
+      <div class="card prompt">
+        <p class="dim">{phase === 'start' ? 'Sync mark 1 of 2' : 'Sync mark 2 of 2'}</p>
+        <h2>Tap the dashboard twice, firmly</h2>
+        <p class="tapnow">Tap twice now</p>
+        <p class="mono" style="font-size:22px" data-testid="peak">
+          peak {peak2 != null ? peak2.toFixed(1) : '—'} m/s² <span class="dim small">(last 2 s)</span>
+        </p>
+        <p class="dim small">max since prompt {peakAll != null ? `${peakAll.toFixed(1)} m/s²` : '—'} · closes in {left} s</p>
+        {/* A prompt, not a setting: always tappable so it never sticks under the speed lock. */}
+        <button type="button" class="primary bigbtn" onClick={close} data-testid="sync-done">Done</button>
+      </div>
+    </div>
+  );
+}
+
+function Summary({ rec, onNew }: { rec: DriveRec; onNew: () => void }) {
+  const s = rec.summary;
+  const locked = controlsLocked(useStatus());
+  return (
+    <div class="card" data-testid="summary">
+      <h2 style="margin-top:0">Drive saved on this phone</h2>
+      {s ? (
+        <div class="sumgrid">
+          <div><b>{s.minutes.toFixed(1)}</b><span>minutes</span></div>
+          <div><b>{s.km.toFixed(2)}</b><span>km</span></div>
+          <div><b data-testid="sum-hz">{s.hz != null ? s.hz.toFixed(1) : '—'}</b><span>measured Hz</span></div>
+          <div><b>{s.samples}</b><span>samples</span></div>
+          <div><b>{s.gps_fixes}</b><span>GPS fixes</span></div>
+          <div><b>{s.labels}</b><span>labels</span></div>
+        </div>
+      ) : <p>Summary unavailable.</p>}
+      {s && (
+        <p class="dim small">
+          {s.chunks} chunks · {fmtBytes(rec.bytes)} ·{' '}
+          {rec.drive.privacy_trim_m > 0
+            ? `GPS trimmed near start and end: ${s.gps_trimmed} of ${s.gps_fixes} fixes`
+            : 'Start on test route: no GPS trim'}
+        </p>
+      )}
+      {s && s.samples === 0 && <p class="err">No motion samples were recorded. Use Sensor Logger for the next drive.</p>}
+      <div class="mono dim small" style="word-break:break-all">{rec.drive_id}</div>
+      <ExportPanel driveId={rec.drive_id} disabled={locked} />
+      <button type="button" class="bigbtn" disabled title="Upload arrives with the AWS backend">Upload (after AWS)</button>
+      <div class="row" style="margin-top:12px">
+        <button type="button" disabled={locked} onClick={onNew}>New recording</button>
+        <a href="/drives">My drives</a>
+      </div>
+    </div>
+  );
+}
+
+function hzClass(hz: number | null): string {
+  if (hz == null) return 'bad';
+  return hz < 25 ? 'bad' : hz < 45 ? 'warn' : 'ok';
+}
+
 export function Record() {
-  return <div class="page"><h2>Record</h2><p>Not built yet.</p><a href="/">Home</a></div>;
+  const st = useStatus();
+  const rec = useRecorder();
+  const motion = useMotion();
+  const gps = useGps();
+  const locked = controlsLocked(st);
+  const [prefs, setPrefsState] = useState<Prefs>(loadPrefs);
+  const [prompt, setPrompt] = useState<Prompt>(null);
+  const [summary, setSummary] = useState<DriveRec | null>(session.summary);
+  const [permission, setPermission] = useState<MotionPermission | null>(session.permission);
+  const [interrupted, setInterrupted] = useState(0);
+  const [flash, setFlash] = useState<string | null>(null);
+  const [gapHidden, setGapHidden] = useState<number | null>(null);
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const setPrefs = (p: Partial<Prefs>) => { const n = { ...prefs, ...p }; setPrefsState(n); savePrefs(n); };
+
+  useEffect(() => {
+    if (!recorder.active) listDrives().then((ds) => setInterrupted(ds.filter((d) => d.local_state === 'recording').length), () => {});
+  }, [rec.active]);
+
+  // Moving while the dashcam question is up: skip it (no controls above 10 km/h), and say so in the log.
+  useEffect(() => {
+    if (locked && prompt === 'dashcam') { recorder.log('dashcam_question_skipped', { reason: 'moving' }); setPrompt(null); }
+  }, [locked, prompt]);
+
+  const onStart = () => {
+    if (recorder.active || controlsLocked()) return;
+    // --- synchronous, inside the gesture, before any await (iOS) ---
+    const pMotion = requestMotionPermission();          // 1. motion permission (iOS) / listener (Android)
+    // 2. audio unlock belongs to the warner (/drive); /record plays no sound.
+    const pWake = requestWakeLock();                    // 3. wake lock
+    startGps();                                         // 4. geolocation watch
+    const drive = recorder.start(prefs);                // the drive exists and samples are captured from now
+    // --- after the gesture ---
+    session.summary = null; setSummary(null);
+    session.dashcam = false;
+    recorder.log('start', { motion_supported: motionSupported(), motion_needs_permission: motionNeedsPermission(), gps_supported: gpsSupported(), ua: navigator.userAgent });
+    pMotion.then((r) => { session.permission = r; setPermission(r); recorder.log('motion_permission', { result: r }); });
+    pWake.then((r) => recorder.log('wake_lock_request', { result: r }));
+    try { navigator.storage?.persist?.().then((r) => recorder.log('storage_persist', { granted: r }), () => {}); } catch { /* old browser */ }
+    setPrompt('dashcam');
+    void drive;
+  };
+
+  const onDashcam = (yes: boolean) => {
+    session.dashcam = yes;
+    recorder.log('dashcam', { rolling: yes });
+    if (yes) { recorder.addMarker('sync_tap', { phase: 'start' }); setPrompt('tap-start'); } else setPrompt(null);
+  };
+
+  const finishStop = async () => {
+    setPrompt(null);
+    const out = await recorder.stop();
+    stopGps();
+    await releaseWakeLock();
+    if (out) { session.summary = out; setSummary(out); }
+  };
+
+  const onStop = () => {
+    if (!recorder.active || recorder.stopping || prompt === 'tap-stop') return;
+    recorder.log('stop_pressed');
+    if (session.dashcam) { recorder.addMarker('sync_tap', { phase: 'stop' }); setPrompt('tap-stop'); }
+    else void finishStop();
+  };
+
+  const onSyncClose = (phase: 'start' | 'stop') => (peak: number | null) => {
+    recorder.updateLastMarker({ peak_abs_a_mps2: peak != null ? Math.round(peak * 100) / 100 : null });
+    if (phase === 'stop') void finishStop(); else setPrompt(null);
+  };
+
+  const label = (type: 'breaker' | 'rating', value?: number) => {
+    recorder.addLabel(type, value);
+    const txt = type === 'breaker' ? 'Breaker' : `Rating ${value}`;
+    setFlash(`${txt} ✓`);
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => setFlash(null), 1500);
+    try { navigator.vibrate?.(30); } catch { /* iOS has none */ }
+  };
+  const undo = () => {
+    const l = recorder.undoLabel();
+    setFlash(l ? `Undone: ${l.type === 'breaker' ? 'Breaker' : `Rating ${l.value}`}` : 'Nothing to undo');
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => setFlash(null), 1500);
+  };
+
+  // ---------- setup / summary ----------
+  if (!rec.active) {
+    return (
+      <div class="page record">
+        <div class="row" style="justify-content:space-between">
+          <h2>Record a drive</h2>
+          <a href="/">Home</a>
+        </div>
+        {rec.stopping && <p class="card">Saving the drive…</p>}
+        {summary && <Summary rec={summary} onNew={() => { session.summary = null; setSummary(null); }} />}
+        {rec.lastError && <p class="err">Storage problem: {rec.lastError}</p>}
+        {!summary && !rec.stopping && (
+          <>
+            {interrupted > 0 && (
+              <p class="card warnbox">{interrupted} interrupted drive{interrupted > 1 ? 's' : ''} on this phone. <a href="/drives">Finalise and export in My drives</a>.</p>
+            )}
+            <div class="card">
+              <h3>Vehicle</h3>
+              <Seg label="Vehicle" value={prefs.vehicle} disabled={locked} onChange={(v) => setPrefs({ vehicle: v })}
+                options={[['car', 'Car'], ['auto', 'Auto'], ['two_wheeler', 'Two-wheeler']]} />
+              <h3>Mount</h3>
+              <Seg label="Mount" value={prefs.mount} disabled={locked} onChange={(v) => setPrefs({ mount: v })}
+                options={[['rigid', 'Rigid mount'], ['seat', 'Seat'], ['hand', 'Hand'], ['unknown', 'Unknown']]} />
+              <label class="toggle">
+                <input type="checkbox" checked={prefs.startOnRoute} disabled={locked}
+                  onChange={(e) => setPrefs({ startOnRoute: (e.target as HTMLInputElement).checked })} />
+                <span>Start is on the test route <span class="dim small">(keeps GPS near start and end; laps only)</span></span>
+              </label>
+              {!prefs.startOnRoute && <p class="dim small">GPS within 300 m of where the drive starts and ends is removed at Stop.</p>}
+            </div>
+            {!window.isSecureContext && <p class="err">Not a secure page: open the https:// link. Motion data needs HTTPS.</p>}
+            {!motionSupported() && <p class="err">This browser has no motion sensors. Record with Sensor Logger instead.</p>}
+            <button type="button" class="primary start" disabled={locked} onClick={onStart} data-testid="start">Start recording</button>
+            <p class="dim small">One tap asks for motion, keeps the screen on and starts GPS. Check first on <a href="/check">Pre-flight</a>.</p>
+          </>
+        )}
+      </div>
+    );
+  }
+
+  // ---------- recording ----------
+  const elapsed = performance.now() - rec.startedMono;
+  const hz = motion.hz;
+  const noMotion = rec.samples === 0 && elapsed > 3000;
+  const motionDenied = (permission === 'denied' || permission === 'error' || permission === 'unsupported') && rec.samples === 0;
+  const fixAge = gps.last ? (performance.now() - gps.last.t_recv_mono_ms) / 1000 : null;
+  const gpsCls = st.gpsAccM == null || (fixAge != null && fixAge > 5) ? 'bad' : st.gpsAccM > 30 ? 'bad' : st.gpsAccM > 20 ? 'warn' : 'ok';
+  const gapS = rec.lastGap ? Math.round(rec.lastGap.gap_ms / 1000) : 0;
+  const showGap = rec.lastGap && gapHidden !== rec.lastGap.at_epoch_ms;
+  const labels = rec.drive?.passenger_labels ?? [];
+  return (
+    <div class="page record recording">
+      {prompt === 'dashcam' && (
+        <div class="overlay" role="dialog" aria-label="Dashcam">
+          <div class="card prompt">
+            <h2>Dashcam rolling?</h2>
+            <p class="dim">Start the dashcam first, then tap Yes for the sync taps.</p>
+            <div class="row">
+              <button type="button" class="primary bigbtn" onClick={() => onDashcam(true)} data-testid="dashcam-yes">Yes</button>
+              <button type="button" class="bigbtn" onClick={() => onDashcam(false)} data-testid="dashcam-no">No dashcam</button>
+            </div>
+            <p class="dim small">Recording has already started.</p>
+          </div>
+        </div>
+      )}
+      {prompt === 'tap-start' && <SyncTapPrompt phase="start" onClose={onSyncClose('start')} />}
+      {prompt === 'tap-stop' && <SyncTapPrompt phase="stop" onClose={onSyncClose('stop')} />}
+
+      <div class="rechead">
+        <span class="recdot" aria-hidden="true" />
+        <span class="timer mono" data-testid="timer">{fmtDur(elapsed)}</span>
+        {locked && <span class="chip warn">Moving: pad and Stop only</span>}
+      </div>
+
+      {motionDenied && (
+        <p class="banner bad">Motion access is off for this site. Close the tab, reopen the link and allow. Or record with Sensor Logger instead.</p>
+      )}
+      {!motionDenied && noMotion && permission === null && motionNeedsPermission() && (
+        <p class="banner warn">Waiting for motion permission… tap Allow.</p>
+      )}
+      {!motionDenied && noMotion && !(permission === null && motionNeedsPermission()) && (
+        <p class="banner bad" data-testid="no-motion">No motion data is arriving. Stop, reload the page and tap Start again, or use Sensor Logger.</p>
+      )}
+      {showGap && (
+        <p class="banner bad" data-testid="gap" onClick={() => { if (!controlsLocked()) setGapHidden(rec.lastGap!.at_epoch_ms); }}>
+          Recording paused {gapS} s (screen off or app switched). Keep this page open.
+        </p>
+      )}
+      {rec.lastError && <p class="banner bad">Saving problem: {rec.lastError}</p>}
+      {st.wakeLock === 'unsupported' && <p class="banner warn">Screen may sleep: {NO_WAKELOCK_FIX}</p>}
+      {st.wakeLock === 'lost' && <p class="banner warn">Screen wake lock lost. {NO_WAKELOCK_FIX}</p>}
+
+      <div class="chips" data-testid="chips">
+        <span class={`chip ${hzClass(hz)}`} data-testid="chip-hz">{hz != null ? `${hz.toFixed(0)} Hz` : '— Hz'}</span>
+        <span class="chip dim">raw interval {motion.intervalRaw != null ? motion.intervalRaw : '—'}</span>
+        <span class={`chip ${gpsCls}`}>{gps.error && !gps.last ? gpsErrorText(gps.error) : st.gpsAccM != null ? `GPS ±${st.gpsAccM} m` : 'Waiting for GPS'}</span>
+        <span class="chip">{st.speedKmh != null ? `${st.speedKmh.toFixed(0)} km/h` : '— km/h'}</span>
+        <span class="chip">{gps.last?.heading_deg != null ? `${gps.last.heading_deg.toFixed(0)}°` : 'heading —'}</span>
+        <span class="chip" data-testid="chip-chunks">{rec.savedChunks} chunks saved</span>
+        <span class="chip dim" data-testid="chip-samples">{rec.samples} samples · {rec.gpsFixes} fixes</span>
+        {hz != null && hz < 25 && <span class="chip bad">Rate below 25 Hz</span>}
+        {st.online ? null : <span class="chip">Saving on phone</span>}
+      </div>
+
+      <div class="pad">
+        <button type="button" class="padbtn breaker" onClick={() => label('breaker')} data-testid="pad-breaker">Breaker</button>
+        <div class="padrow">
+          {[1, 2, 3].map((v) => (
+            <button type="button" class="padbtn" onClick={() => label('rating', v)} data-testid={`pad-${v}`}>{v}</button>
+          ))}
+        </div>
+        <button type="button" class="padbtn undo" onClick={undo} data-testid="pad-undo">Undo last</button>
+        <p class="flash" aria-live="polite">{flash ?? `${labels.length} label${labels.length === 1 ? '' : 's'}`}</p>
+      </div>
+
+      <LongPress ms={2000} onDone={onStop} disabled={rec.stopping}>
+        {rec.stopping ? 'Saving…' : 'Hold 2 s to Stop'}
+      </LongPress>
+      <p class="dim small mono" style="word-break:break-all">{rec.drive?.drive_id}</p>
+    </div>
+  );
 }
