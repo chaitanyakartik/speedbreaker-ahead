@@ -6,9 +6,10 @@ import { setStatus } from './status';
 import type { ImuSample } from './recorder';
 import { median } from './recorder';
 
-export type MotionPermission = 'granted' | 'denied' | 'not-needed' | 'unsupported' | 'error';
+// 'prompt' / 'default': newer Chromium also has requestPermission() and can answer 'prompt'; only events decide then.
+export type MotionPermission = 'granted' | 'denied' | 'prompt' | 'not-needed' | 'unsupported' | 'error';
 
-type DMEStatic = { requestPermission?: () => Promise<'granted' | 'denied' | 'default'> };
+type DMEStatic = { requestPermission?: () => Promise<string> };
 
 export function motionSupported(): boolean {
   return typeof window !== 'undefined' && 'DeviceMotionEvent' in window;
@@ -28,7 +29,7 @@ export function requestMotionPermission(): Promise<MotionPermission> {
     ensureMotionListener();
     return Promise.resolve('not-needed');
   }
-  let p: Promise<'granted' | 'denied' | 'default'>;
+  let p: Promise<string>;
   try {
     p = DME.requestPermission(); // the synchronous part: this is what must run inside the gesture
   } catch (e) {
@@ -38,8 +39,7 @@ export function requestMotionPermission(): Promise<MotionPermission> {
   ensureMotionListener(); // harmless before the answer; events flow once granted
   return p.then(
     (r) => {
-      motionState.permission = r === 'granted' ? 'granted' : 'denied';
-      if (r === 'granted') ensureMotionListener();
+      motionState.permission = r === 'granted' ? 'granted' : r === 'denied' ? 'denied' : 'prompt';
       emit();
       return motionState.permission;
     },

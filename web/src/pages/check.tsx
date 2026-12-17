@@ -82,10 +82,12 @@ export function Check() {
   let mMark: Mark = 'pending', mDetail = 'tap Run checks', mFix: string | null = null;
   if (!motionSupported()) { mMark = 'bad'; mDetail = 'no motion sensors in this browser'; mFix = 'Record with Sensor Logger instead.'; }
   else if (started != null) {
-    if (perm === 'denied' || perm === 'error') {
+    // Events arriving is what counts; a permission answer alone decides nothing (Chromium can answer 'prompt').
+    if (arriving) { mMark = 'ok'; mDetail = `${perm === 'granted' ? 'granted, ' : ''}events arriving`; }
+    else if (perm === 'denied' || perm === 'error') {
       mMark = 'bad'; mDetail = 'denied';
       mFix = 'Motion access is off for this site. Close the tab, reopen the link and allow. Or record with Sensor Logger instead.';
-    } else if (arriving) { mMark = 'ok'; mDetail = `${perm === 'granted' ? 'granted, ' : ''}events arriving`; }
+    }
     else if (since > 3) {
       mMark = 'bad'; mDetail = 'no events';
       mFix = motionNeedsPermission()

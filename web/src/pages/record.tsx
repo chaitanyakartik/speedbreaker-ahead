@@ -275,7 +275,7 @@ export function Record() {
   const elapsed = performance.now() - rec.startedMono;
   const hz = motion.hz;
   const noMotion = rec.samples === 0 && elapsed > 3000;
-  const motionDenied = permission === 'denied' || permission === 'error' || permission === 'unsupported';
+  const motionDenied = (permission === 'denied' || permission === 'error' || permission === 'unsupported') && rec.samples === 0;
   const fixAge = gps.last ? (performance.now() - gps.last.t_recv_mono_ms) / 1000 : null;
   const gpsCls = st.gpsAccM == null || (fixAge != null && fixAge > 5) ? 'bad' : st.gpsAccM > 30 ? 'bad' : st.gpsAccM > 20 ? 'warn' : 'ok';
   const gapS = rec.lastGap ? Math.round(rec.lastGap.gap_ms / 1000) : 0;
