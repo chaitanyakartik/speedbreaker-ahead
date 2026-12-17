@@ -18,7 +18,10 @@ def _ports():
 
 def _run(step: str, event: dict) -> dict:
     from sba.pipeline import steps
-    return getattr(steps, step)(event, _ports())
+    out = getattr(steps, step)(event, _ports()) or {}
+    # Step Functions (payload_response_only) replaces the state with the task's output, so carry the event forward
+    # (drive_id, run_id, keys) the way the local runner does.
+    return {**event, **out}
 
 
 def detect(event, context=None):

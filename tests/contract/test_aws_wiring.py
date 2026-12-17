@@ -128,9 +128,6 @@ def test_api_flow_actions(recorded):
     assert used | {"s3:PutObject"} == API_ACTIONS, sorted(used ^ API_ACTIONS)
 
 
-@pytest.mark.xfail(raises=KeyError, strict=False,
-                   reason="sba/lambdas.py returns only the step output; with payload_response_only the next Task "
-                          "loses drive_id/run_id (fix: return {**event, **out}). Reported to the integrator.")
 def test_state_passing_through_the_chain(tmp_path, monkeypatch):
     """Feeds each Lambda handler's return value to the next, as the CDK chain (default ResultPath "$") does."""
     from sba import lambdas

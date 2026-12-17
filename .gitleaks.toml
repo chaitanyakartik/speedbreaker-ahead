@@ -18,5 +18,7 @@ regex = '''v1\.public\.[A-Za-z0-9_-]{20,}'''
 keywords = ["v1.public."]
 
 [allowlist]
-description = "Known non-secrets (localStorage key names)"
-regexes = ['''sba\.record\.prefs\.v1''', '''sba\.passcode''', '''sba\.labeller''']
+description = "Known non-secrets: localStorage key names; fake AWS test fixtures (moto) in tests/ history"
+regexes = ['''sba\.record\.prefs\.v1''', '''sba\.passcode''', '''sba\.labeller''',
+           '''123456789012''',            # AWS documentation example account ID, used by moto tests
+           '''ASIAY34FZKBOKMUTVV7A''']    # a fabricated key id in an early moto test (commit 2b184a5); never real

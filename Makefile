@@ -11,14 +11,14 @@ SBA_NGROK_DOMAIN := $(or $(SBA_NGROK_DOMAIN),$(call envval,SBA_NGROK_DOMAIN))
 SBA_DATA_DIR ?= $(or $(call envval,SBA_DATA_DIR),./.sba-data)
 
 .PHONY: help setup dev api web tunnel preview web-build test test-py test-web e2e prove prove-sim process rebuild \
-        import-drive import-sensorlogger synth freeze-params bundle gen-audio clips-local freeze-fixture sync label secrets-scan clips-polly synth-cdk bundle clean-data
+        import-drive import-sensorlogger synth freeze-params bundle gen-audio clips-local freeze-fixture sync label smoke-aws outputs-env push-drives parity publish-static voice-aws web-deploy secrets-scan clips-polly synth-cdk bundle clean-data
 
 help:
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | sort
 
 setup: ## Toolchain and dependencies (uv + Python 3.12, npm ci in web/)
 	uv python install 3.12
-	uv sync --extra api --extra eval
+	uv sync --extra api --extra eval --extra aws
 	cd web && npm ci
 	@command -v ngrok >/dev/null || echo "NOTE: ngrok not found (brew install ngrok) - needed only to open the app on the phone"
 	@test -f .env || echo "NOTE: cp .env.example .env and fill SBA_PORT_API, SBA_PORT_WEB, SBA_NGROK_DOMAIN, SBA_WRITE_PASSCODE"
@@ -112,6 +112,28 @@ gen-audio: ## Synthesise web/public/audio/{beep,tick,chime}.wav (deterministic; 
 
 clips-local: ## macOS only, fallback if Polly is blocked: 53 English clips with `say` (Rishi) -> .m4a + manifest
 	$(PY) python tools/clips_local.py
+
+AWS := AWS_PROFILE=winterhacks AWS_REGION=ap-south-1
+smoke-aws: ## AWS (owner, read-only): checks -> redacted docs/evidence/smoke-aws-*.json  [FN=<ScipySmokeFunction>]
+	$(AWS) $(PY) --extra aws python tools/smoke_aws.py $(if $(FN),--function $(FN),)
+
+outputs-env: ## AWS (owner): stack outputs -> .env.aws (gitignored)
+	$(AWS) $(PY) --extra aws python tools/outputs_to_env.py > .env.aws
+
+push-drives: ## AWS (owner): re-upload local drives through the deployed API, in started_at order [ONLY=<id>]
+	$(AWS) $(PY) --extra aws python tools/push_drives.py $(if $(ONLY),--only $(ONLY),)
+
+parity: ## AWS (owner): MODE=incremental (comparison 1) | stores (comparison 2, default)
+	$(AWS) $(PY) --extra aws python tools/parity.py --mode $(or $(MODE),stores)
+
+publish-static: ## Replay bundles + EVAL#latest through the ports; ENV=aws also invalidates /replay/*
+	$(if $(filter aws,$(ENV)),$(AWS) ,)$(PY) --extra aws python tools/publish_static.py --target $(or $(ENV),local)
+
+voice-aws: ## AWS (owner): upload voice/ clips + manifest to the public bucket
+	$(AWS) $(PY) --extra aws python tools/voice_aws.py
+
+web-deploy: ## AWS (owner): sync web/dist to s3://<public>/app/ (--delete scoped to app/) + invalidate /index.html /sw.js
+	$(AWS) bash tools/web_deploy.sh
 
 synth-cdk: bundle ## `cdk synth` only. Never deploys. Needs no AWS credentials.
 	cd infra && npm ci --silent && npx cdk synth --quiet

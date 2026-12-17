@@ -170,6 +170,17 @@ def _running_runs(ports) -> list[str]:
             continue
         alive = getattr(ports.workflow, "is_running", None)
         if alive is not None and not alive(it["run_id"]):
+            # Not running any more. On Step Functions it may simply have finished with nobody polling: take the
+            # workflow's own final status first (re-read), and only call it interrupted if that is unknown.
+            st = None
+            try:
+                st = (ports.workflow.status(it["run_id"]) or {}).get("status")
+            except Exception:  # noqa: BLE001
+                st = None
+            if st in ("SUCCEEDED", "FAILED", "TIMED_OUT", "ABORTED"):
+                cur = ports.store.get(it["pk"], it["sk"]) if "pk" in it else None
+                ports.store.put({**(cur or it), "status": st, "ended_at": (cur or it).get("ended_at") or _now_ms()})
+                continue
             # left RUNNING by a process that stopped: never block uploads on it
             ports.store.put({**it, "status": "FAILED", "error": "interrupted (the API process stopped mid-run)",
                              "ended_at": _now_ms()})

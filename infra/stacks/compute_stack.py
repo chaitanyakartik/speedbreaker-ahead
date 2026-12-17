@@ -53,6 +53,8 @@ class ComputeStack(Stack):
 
         steps = {name: fn(name, h, mem, pipeline_role, base_env) for name, h, mem in CHAIN}
         mark_failed = fn("MarkFailed", "sba.lambdas.mark_failed", 256, pipeline_role, base_env, 60)
+        # First-deploy check (AWS-MIGRATION §7): `make smoke-aws FN=<this name>` imports scipy.signal on the runtime.
+        self.scipy_smoke = fn("ScipySmoke", "sba.lambdas.scipy_smoke", 256, pipeline_role, base_env, 60)
 
         # The state machine, by hand: Detect → Merge → Publish → Finish; Catch(States.ALL) → MarkFailed → Fail.
         fail = sfn.Fail(self, "Failed", cause="pipeline step failed (see MarkFailed output)")
@@ -81,8 +83,10 @@ class ComputeStack(Stack):
             actions=["s3:ListBucket"], resources=[stateful.raw_bucket.bucket_arn],
             conditions={"StringLike": {"s3:prefix": ["raw/*"]}}))
         stateful.table.grant(api_role, "dynamodb:GetItem", "dynamodb:Query", "dynamodb:PutItem",
-                             "dynamodb:UpdateItem")
+                             "dynamodb:UpdateItem", "dynamodb:Scan")  # Scan: RUN# items for the one-run-at-a-time 409
+        stateful.raw_bucket.grant_read(api_role, "raw/*")  # drive.json on complete
         self.state_machine.grant_start_execution(api_role)
+        self.state_machine.grant_read(api_role)  # DescribeExecution + GetExecutionHistory for GET /v1/runs
         api_role.add_to_policy(iam.PolicyStatement(
             actions=["ssm:GetParameter"],
             resources=[Arn.format(dict(service="ssm", resource="parameter", resource_name=PASSCODE_PARAM.lstrip("/"),
@@ -100,5 +104,6 @@ class ComputeStack(Stack):
         stage.default_route_settings = apigw.CfnStage.RouteSettingsProperty(
             throttling_burst_limit=20, throttling_rate_limit=10)  # AWS-MIGRATION §5
 
+        CfnOutput(self, "ScipySmokeFunction", value=self.scipy_smoke.function_name)
         CfnOutput(self, "PipelineArn", value=self.state_machine.state_machine_arn)
         CfnOutput(self, "ApiUrl", value=self.http_api.api_endpoint)

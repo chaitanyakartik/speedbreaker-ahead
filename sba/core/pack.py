@@ -23,8 +23,8 @@ def pack_hazard(hz: dict, now_ms: int, params: dict) -> dict | None:
     sev = hz.get("severity") or {}
     v, _ = advised_for(sev, st)
     return {"id": hz["hazard_id"], "t": hz["class"], "lat": round(hz["lat"], 7), "lon": round(hz["lon"], 7),
-            "hd": round(hz["heading_deg"], 1), "sev": sev.get("grade"), "v": v, "s": hz.get("s", 0.0),
-            "tl": hz.get("t_last") if hz.get("t_last") is not None else hz.get("last_seen"), "H": hz.get("half_life_d", params["trust"]["half_life_d"]),
+            "hd": float(round(float(hz["heading_deg"]), 1)), "sev": sev.get("grade"), "v": v, "s": float(hz.get("s", 0.0)),
+            "tl": hz.get("t_last") if hz.get("t_last") is not None else hz.get("last_seen"), "H": float(hz.get("half_life_d", params["trust"]["half_life_d"])),
             "ec": bool(hz.get("ever_confirmed")), "n": int(hz.get("n_hit") or 0), "st": st,
             "_prov": hz.get("provenance", "real")}
 
