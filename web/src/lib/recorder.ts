@@ -482,6 +482,7 @@ class Recorder {
     if (!this.active) return;
     if (document.visibilityState === 'hidden') {
       this.hiddenAt = { epoch: Date.now(), mono: performance.now() };
+      this.clockPair(); // closes the clock segment before a possible suspension (sba/core/detect/clocks.py)
       this.flush();
     } else if (this.hiddenAt) {
       // Measured with Date.now(): the monotonic clock may not tick while the page is suspended.

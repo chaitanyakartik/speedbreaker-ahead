@@ -23,7 +23,7 @@ def _f(x, nd: int = 6):
 
 def _vehicle(drive: dict, p: dict) -> tuple[str, float, float]:
     veh = drive.get("vehicle") or {}
-    vclass = veh.get("class") or "car"
+    vclass = (veh.get("class") or "car").replace("_", "-")  # the phone writes two_wheeler; params say two-wheeler
     table = p["vehicles"].get(vclass) or p["vehicles"]["car"]
     wb = veh.get("wheelbase_m") or table["wheelbase_m"]
     return vclass, float(wb), float(table["k_thresh"])
@@ -77,7 +77,7 @@ def detect_drive(drive: dict, chunks: list[dict], params: dict) -> tuple[dict, d
 
     vclass, wb, k_thresh = _vehicle(drive, p)
     v_floor = p["masks"]["slow_kmh"] / 3.6
-    sig = ev_mod.sigma_bg(a_hp, stat_m | brk | grid.interp, fs, p)
+    sig = ev_mod.sigma_bg(a_hp, stat_m | brk | grid.interp | slow_m | turn_m | brake_m, fs, p)
     T = ev_mod.threshold(sig, turn_m, k_thresh, p)
     trig = (np.abs(a_hp) > T) & ~slow_m & ~brk
     events = ev_mod.windows(trig, seg, speed, wb, fs, p, v_floor)

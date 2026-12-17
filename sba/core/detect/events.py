@@ -20,21 +20,30 @@ class Event:
 
 
 def sigma_bg(a: np.ndarray, exclude: np.ndarray, fs: float, p: dict) -> np.ndarray:
-    """1.4826 * MAD of `a` over the trailing bg_window_s, excluding the last bg_exclude_last_s and `exclude`d samples.
-    Evaluated every bg_update_s and held in between (fast enough for a 20-minute drive). NaN where there is no
-    history yet (the threshold then falls back to T_min)."""
+    """1.4826 * MAD of `a` over the trailing bg_window_s, excluding the last bg_exclude_last_s and `exclude`d samples
+    (slow, stationary, turning, braking, interpolated, segment breaks: SPEC §8.6 "masked samples").
+    Evaluated every bg_update_s and held in between (fast enough for a 20-minute drive).
+
+    A window needs at least bg_min_history_s of unmasked samples. Where it has less (the drive start, or just after a
+    stop), the drive-level value (MAD over every unmasked sample of the drive) is used instead of the T_min floor:
+    a too-short window right after a pull-away gave far too low a background and false bump_unknown events
+    (overnight review, finding 2; LEARNINGS). NaN only if the whole drive has too few unmasked samples."""
     e = p["events"]
     n = len(a)
     upd = max(1, int(round(e["bg_update_s"] * fs)))
     w = int(round(e["bg_window_s"] * fs))
     x = int(round(e["bg_exclude_last_s"] * fs))
-    out = np.full(n, np.nan)
+    need = max(upd, int(round(e.get("bg_min_history_s", 10.0) * fs)))
+    keep_all = a[~exclude]
+    drive_sig = MAD_SCALE * float(np.median(np.abs(keep_all - np.median(keep_all)))) if len(keep_all) >= need \
+        else np.nan
+    out = np.full(n, drive_sig)
     for k in range(0, n, upd):
         lo, hi = max(0, k - w), k - x
-        if hi - lo < upd:
+        if hi - lo < need:
             continue
         seg = a[lo:hi][~exclude[lo:hi]]
-        if len(seg) < upd:
+        if len(seg) < need:
             continue
         med = np.median(seg)
         out[k: k + upd] = MAD_SCALE * np.median(np.abs(seg - med))
