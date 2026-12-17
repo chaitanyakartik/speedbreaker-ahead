@@ -325,6 +325,52 @@ ROUTES = [
 ]
 
 
+# ---------------- label routes (laptop only; docs/CONTRACTS.md §11). Appended by the label work package. -------------
+# sba.api.label is imported lazily: `make bundle` leaves sba/eval out of the Lambda zip.
+def _label_call(fn_name: str, *args):
+    from sba.api import label as LB
+
+    try:
+        return getattr(LB, fn_name)(*args)
+    except LB.LabelError as e:
+        raise ApiError(e.status, e.code, e.message) from None
+
+
+def label_drives(ports, **_):
+    return _json(200, _label_call("list_drives", ports))
+
+
+def label_trace(ports, drive_id, **_):
+    _check_drive_id(drive_id)
+    return _json(200, _label_call("trace", ports, drive_id))
+
+
+def label_get(ports, drive_id, **_):
+    _check_drive_id(drive_id)
+    return _json(200, _label_call("get_labels", ports, drive_id))
+
+
+def label_put(ports, drive_id, headers, body, **_):
+    _require_write(headers)
+    _check_drive_id(drive_id)
+    return _json(200, _label_call("put_labels", ports, drive_id, _body_json(body)))
+
+
+def label_sync_put(ports, drive_id, headers, body, **_):
+    _require_write(headers)
+    _check_drive_id(drive_id)
+    return _json(200, _label_call("put_sync", ports, drive_id, _body_json(body)))
+
+
+ROUTES += [
+    ("GET", re.compile(r"^/v1/label/drives$"), label_drives),
+    ("GET", re.compile(r"^/v1/label/(?P<drive_id>[^/]+)/trace$"), label_trace),
+    ("GET", re.compile(r"^/v1/label/(?P<drive_id>[^/]+)/labels$"), label_get),
+    ("PUT", re.compile(r"^/v1/label/(?P<drive_id>[^/]+)/labels$"), label_put),
+    ("PUT", re.compile(r"^/v1/label/(?P<drive_id>[^/]+)/sync$"), label_sync_put),
+]
+
+
 def handle(method: str, path: str, query: dict | None = None, headers: dict | None = None, body: bytes = b"",
            ports=None):
     method = method.upper()
