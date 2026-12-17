@@ -106,11 +106,10 @@ try {
   await page.goto(`${URL_BASE}/drives`, { waitUntil: 'load' });
   await page.getByTestId('upload-settings').waitFor();
   check(!(await page.getByTestId('upload-auto').isChecked()), '"Upload automatically when online" is OFF by default');
-  await page.getByTestId('upload-passcode').fill(PASS);
+  await page.getByTestId('upload-passcode').fill('wrong-on-purpose'); // fixed later from the summary card
   await page.getByTestId('upload-passcode-save').click();
   await page.getByText('Passcode saved on this phone.').waitFor();
-  check(await page.evaluate(() => Object.values(localStorage).includes('test') || Object.keys(localStorage).some((k) => k.startsWith('sba.upload.passcode'))),
-    'passcode kept in localStorage');
+  check(await page.evaluate(() => Object.values(localStorage).includes('wrong-on-purpose')), 'passcode kept in localStorage');
 
   // ---------- record a synthetic drive (same shape as record.spec.mjs) ----------
   await page.goto(`${URL_BASE}/record`, { waitUntil: 'load' });
@@ -170,11 +169,22 @@ try {
   // chunk-00000 goes up; every PUT of chunk-00001 is aborted (a dead network for that request), so the uploader backs
   // off and retries. Then the page is reloaded mid-upload: on load, the uploader resumes from IndexedDB and must send
   // only what is missing.
+  // ---------- a wrong passcode: failed with a reason, Retry enabled, fix it inline ----------
+  await page.getByTestId('upload').click();
+  await page.getByTestId('upload-state').filter({ hasText: 'failed: passcode rejected' }).waitFor({ timeout: 15_000 });
+  check(true, 'wrong passcode shows "failed: passcode rejected"');
+  const retryBtn = page.getByTestId('upload');
+  await page.waitForFunction(() => !document.querySelector('[data-testid="upload"]')?.disabled, null, { timeout: 5000 }).catch(() => {});
+  check((await retryBtn.textContent()) === 'Retry upload' && await retryBtn.isEnabled(), 'button turns into an enabled "Retry upload"');
+  await summary.getByTestId('upload-passcode').fill(PASS);
+  await summary.getByTestId('upload-passcode-save').click();
+  const firstGood = sent.length;
+
   let aborted = 0;
   await page.route('**/v1/_blob/**/chunk-00001.json.gz', (r) => { aborted++; return r.abort('internetdisconnected'); });
   const states = new Set();
   const t1 = Date.now();
-  await page.getByTestId('upload').click();
+  await page.getByTestId('upload').click(); // Retry upload
   let mid = '';
   while (Date.now() - t1 < 60_000) {
     mid = (await page.getByTestId('upload-state').textContent()).replace(/^Upload:\s*/, '').trim();
@@ -219,7 +229,8 @@ try {
   check(Number.isInteger(srv.summary?.detections) && srv.summary.detections >= 0, `server summary detections ${srv.summary?.detections}`);
 
   // ---------- what went over the wire ----------
-  const writes = sent.filter((r) => r.method !== 'GET');
+  check(sent.slice(0, firstGood).filter((r) => r.method !== 'GET').length === 1, 'the wrong passcode cost one request, no retry loop');
+  const writes = sent.slice(firstGood).filter((r) => r.method !== 'GET');
   const chunkKeys = new Set(writes.filter((r) => r.method === 'PUT' && r.url.includes('/v1/_blob/')).map((r) => r.url));
   check(chunkKeys.size >= 2, `${chunkKeys.size} distinct chunks PUT`);
   check(writes.every((r) => r.headers['x-sba-passcode'] === PASS), 'every write carries x-sba-passcode (same-origin API)');

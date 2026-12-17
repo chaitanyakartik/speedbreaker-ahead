@@ -478,7 +478,11 @@ export function startUpload(id: string): Promise<UploadRec> {
       emit(next, id);
     }
     return runUpload(id, browserDeps());
-  }).finally(() => { running.delete(id); });
+  }).finally(() => {
+    running.delete(id);
+    const r = latest.get(id);
+    if (r) emit(r, id); // re-render once more, so buttons see the run has ended (e.g. "Retry upload" enabled)
+  });
   chain = p.catch(() => {});
   running.set(id, p);
   return p;

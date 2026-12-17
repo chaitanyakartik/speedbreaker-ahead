@@ -98,11 +98,11 @@ export function uploadChipClass(rec: UploadRec | null): string {
 }
 
 /** Passcode (typed once, kept in this browser's localStorage, never in the app bundle) and the auto-upload toggle. */
-export function UploadSettings({ compact }: { compact?: boolean }) {
+export function UploadSettings({ compact, editing }: { compact?: boolean; editing?: boolean }) {
   const [have, setHave] = useState(!!getPasscode());
   const [val, setVal] = useState('');
   const [auto, setAutoS] = useState(getAuto());
-  const [edit, setEdit] = useState(!have);
+  const [edit, setEdit] = useState(!have || !!editing);
   const save = () => { setPasscode(val.trim()); setHave(!!val.trim()); setVal(''); setEdit(false); };
   return (
     <div class={compact ? '' : 'card'} data-testid="upload-settings">
@@ -162,7 +162,7 @@ export function UploadPanel({ driveId, disabled, showState }: { driveId: string;
         <button type="button" class="bigbtn" disabled={disabled || running} onClick={go} data-testid="upload">{label}</button>
       )}
       {note && <p class="dim small" style="margin:4px 0">{note}</p>}
-      {(needPass || (rec?.phase === 'failed' && /passcode/.test(rec.error ?? ''))) && <UploadSettings compact />}
+      {(needPass || (rec?.phase === 'failed' && /passcode/.test(rec.error ?? ''))) && <UploadSettings compact editing />}
       {err && <p class="err">{err}</p>}
     </div>
   );
