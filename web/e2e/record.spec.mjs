@@ -1,0 +1,210 @@
+// End-to-end check of the phone recorder in headless Chromium (no phone, synthetic sensors).
+//
+//   cd web && npx vite build && SBA_PORT_WEB=8732 npx vite preview &      # or any port; then:
+//   SBA_E2E_URL=http://127.0.0.1:8732 node e2e/record.spec.mjs
+//
+// Env:
+//   SBA_E2E_URL      the running `vite preview` (default http://127.0.0.1:8732)
+//   SBA_E2E_SECONDS  how long to record (default 70, so at least 2 chunks exist)
+//   SBA_E2E_OUT      where to save the exported zip (default /tmp/sba-e2e.sba.zip)
+//   SBA_E2E_ON_ROUTE 1 (default) ticks "start is on the test route" so GPS is kept; 0 tests the 300 m privacy trim
+//   SBA_E2E_HEADED   1 to watch it
+//
+// The motion and GPS here are SYNTHETIC (a ~60 Hz devicemotion pump and a fake position moving ~10 m/s north).
+// The saved zip is labelled nowhere as real data: it is a plumbing test for import-drive + process, not a drive.
+import { createRequire } from 'node:module';
+import { execSync } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+const require = createRequire(import.meta.url);
+function loadPlaywright() {
+  try { return require('playwright'); } catch { /* not local */ }
+  const root = execSync('npm root -g').toString().trim();
+  for (const p of [`${root}/playwright`, '/opt/node-tools/node_modules/playwright']) {
+    try { return require(p); } catch { /* next */ }
+  }
+  throw new Error('playwright not found (expected a global install)');
+}
+const { chromium } = loadPlaywright();
+const { unzipSync, gunzipSync, strFromU8 } = require('fflate');
+
+const URL_BASE = process.env.SBA_E2E_URL || 'http://127.0.0.1:8732';
+const SECONDS = Number(process.env.SBA_E2E_SECONDS || 70);
+const OUT = process.env.SBA_E2E_OUT || '/tmp/sba-e2e.sba.zip';
+const ON_ROUTE = (process.env.SBA_E2E_ON_ROUTE ?? '1') !== '0';
+const HEADED = process.env.SBA_E2E_HEADED === '1';
+
+const START = { latitude: 12.9716, longitude: 77.5946 };
+const M_PER_DEG_LAT = 111_195;
+const fails = [];
+const check = (ok, msg) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${msg}`); if (!ok) fails.push(msg); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const browser = await chromium.launch({ headless: !HEADED });
+const context = await browser.newContext({
+  viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true,
+  geolocation: { ...START, accuracy: 5 }, permissions: ['geolocation'], acceptDownloads: true,
+});
+const page = await context.newPage();
+page.on('pageerror', (e) => { console.log('PAGE ERROR', e.message); fails.push(`page error: ${e.message}`); });
+page.on('console', (m) => { if (m.type() === 'error') console.log('console.error', m.text()); });
+
+try {
+  await page.goto(`${URL_BASE}/record`, { waitUntil: 'load' });
+  await page.getByTestId('start').waitFor();
+
+  // Synthetic devicemotion at ~60 Hz: gravity on y (phone upright), small noise, and an optional jolt.
+  await page.evaluate(() => {
+    const w = window;
+    w.__jolt = 0;
+    const mk = (ag, a, rr) => {
+      try {
+        return new DeviceMotionEvent('devicemotion', { accelerationIncludingGravity: ag, acceleration: a, rotationRate: rr, interval: 16 });
+      } catch {
+        const e = new Event('devicemotion');
+        Object.defineProperties(e, {
+          accelerationIncludingGravity: { value: ag }, acceleration: { value: a }, rotationRate: { value: rr }, interval: { value: 16 },
+        });
+        return e;
+      }
+    };
+    w.__pump = setInterval(() => {
+      const n = () => (Math.random() - 0.5) * 0.2;
+      const j = w.__jolt > 0 ? (w.__jolt--, 9 * (w.__jolt % 2 ? 1 : -1)) : 0;
+      window.dispatchEvent(mk({ x: n(), y: 9.81 + n(), z: 0.3 + n() + j }, { x: n(), y: n(), z: n() + j }, { alpha: n(), beta: n(), gamma: n() }));
+    }, 1000 / 60);
+  });
+  const jolt = (n = 6) => page.evaluate((k) => { window.__jolt = k; }, n);
+
+  if (ON_ROUTE) await page.locator('.toggle input').check();
+  await page.getByTestId('start').click();
+  await page.getByTestId('dashcam-yes').click();
+  await page.getByTestId('peak').waitFor();
+  await sleep(300); await jolt(); await sleep(400); await jolt();
+  await sleep(500);
+  const peakText = await page.getByTestId('peak').textContent();
+  check(/peak \d+\.\d m\/s²/.test(peakText ?? ''), `sync-tap prompt shows a peak (${peakText?.trim()})`);
+  await page.getByTestId('sync-done').click();
+
+  // Drive north ~10 m/s: one fix a second. Chromium's emulation gives no coords.speed, so the app computes it,
+  // which also exercises the >10 km/h control lock (pad and Stop must keep working).
+  let labelsExpected = 0;
+  let lockSeen = false;
+  const t0 = Date.now();
+  let i = 0;
+  while (Date.now() - t0 < SECONDS * 1000) {
+    i++;
+    await context.setGeolocation({ latitude: START.latitude + (i * 10) / M_PER_DEG_LAT, longitude: START.longitude, accuracy: 5 });
+    if (i === 5) {
+      lockSeen = await page.getByText('Moving: pad and Stop only').isVisible();
+      check(lockSeen, 'speed lock engages above 10 km/h (computed speed)');
+      check(await page.getByTestId('pad-breaker').isEnabled(), 'pad stays enabled under the lock');
+    }
+    if (i % 20 === 10) { await jolt(4); await page.getByTestId('pad-breaker').click(); labelsExpected++; }
+    if (i % 20 === 12) { await page.getByTestId('pad-2').click(); labelsExpected++; }
+    if (i === 13) { await page.getByTestId('pad-3').click(); await page.getByTestId('pad-undo').click(); }
+    if (i % 10 === 0) {
+      const chunks = await page.getByTestId('chip-chunks').textContent();
+      const samples = await page.getByTestId('chip-samples').textContent();
+      console.log(`  t=${i}s  ${chunks}  ${samples}  ${await page.getByTestId('chip-hz').textContent()}`);
+    }
+    await sleep(1000);
+  }
+  // Park: two identical fixes so the computed speed drops to 0 before Stop.
+  const lastLat = START.latitude + (i * 10) / M_PER_DEG_LAT;
+  await context.setGeolocation({ latitude: lastLat, longitude: START.longitude, accuracy: 5 });
+  await sleep(1100);
+  await context.setGeolocation({ latitude: lastLat + 1e-7, longitude: START.longitude, accuracy: 5 });
+  await sleep(1100);
+
+  // Stop = 2 s long-press. A short press must NOT stop.
+  const stop = page.getByTestId('stop');
+  const box = await stop.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down(); await sleep(500); await page.mouse.up();
+  await sleep(300);
+  check(await stop.isVisible() && !(await page.getByTestId('sync-done').isVisible().catch(() => false)), 'a 0.5 s press does not stop');
+  await page.mouse.down(); await sleep(2300); await page.mouse.up();
+  await page.getByTestId('sync-done').waitFor({ timeout: 5000 });
+  await sleep(300); await jolt(); await sleep(400); await jolt(); await sleep(400);
+  await page.getByTestId('sync-done').click();
+
+  await page.getByTestId('summary').waitFor({ timeout: 30_000 });
+  const sumHz = Number(await page.getByTestId('sum-hz').textContent());
+  console.log(`  summary Hz ${sumHz}`);
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download', { timeout: 30_000 }),
+    page.getByTestId('export').click(),
+  ]);
+  mkdirSync(dirname(OUT), { recursive: true });
+  await download.saveAs(OUT);
+  check(/^[0-9A-HJKMNP-TV-Z]{26}\.sba\.zip$/.test(download.suggestedFilename()), `download name ${download.suggestedFilename()}`);
+
+  // ---------- the zip, per CONTRACTS §2 ----------
+  const { readFileSync } = await import('node:fs');
+  const files = unzipSync(new Uint8Array(readFileSync(OUT)));
+  const names = Object.keys(files).sort();
+  console.log(`  zip: ${names.join(', ')}`);
+  check(names.every((n) => n === 'drive.json' || /^chunk-\d{5}\.json\.gz$/.test(n)), 'zip root holds only drive.json and chunk-NNNNN.json.gz (no folders)');
+  check(names.includes('drive.json'), 'drive.json present');
+  const drive = JSON.parse(strFromU8(files['drive.json']));
+  const chunkNames = names.filter((n) => n.startsWith('chunk-'));
+  check(drive.schema === 'sba.drive/1', 'drive schema sba.drive/1');
+  check(/^[0-9A-HJKMNP-TV-Z]{26}$/.test(drive.drive_id), `drive_id is a ULID (${drive.drive_id})`);
+  check(download.suggestedFilename() === `${drive.drive_id}.sba.zip`, 'file name is <drive_id>.sba.zip');
+  check(drive.source === 'pwa' && drive.provenance === 'real' && drive.status === 'on_phone' && drive.accel_sign === 1 && drive.app_version === '0.1.0',
+    'source pwa, provenance real, status on_phone, accel_sign 1, app_version 0.1.0');
+  check(/^d_[0-9a-f]+$/.test(drive.device_id), `device_id ${drive.device_id}`);
+  check(chunkNames.length >= 2 || SECONDS < 61, `at least 2 chunks (${chunkNames.length})`);
+  check(drive.n_chunks === chunkNames.length, `n_chunks ${drive.n_chunks} equals chunk files ${chunkNames.length}`);
+  check(chunkNames.every((n, k) => n === `chunk-${String(k).padStart(5, '0')}.json.gz`), 'chunk seq continuous from 0');
+  check(Array.isArray(drive.clock_pairs) && drive.clock_pairs.length >= Math.floor(SECONDS / 10), `clock pairs every 10 s (${drive.clock_pairs.length})`);
+  const syncs = drive.markers.filter((m) => m.type === 'sync_tap');
+  check(syncs.length === 2, `two sync_tap markers (${syncs.length})`);
+  check(syncs.every((m) => typeof m.peak_abs_a_mps2 === 'number' && m.peak_abs_a_mps2 > 12), `sync peaks recorded (${syncs.map((m) => m.peak_abs_a_mps2).join(', ')})`);
+  check(drive.passenger_labels.length === labelsExpected, `passenger labels ${drive.passenger_labels.length} = ${labelsExpected} (undo removed one)`);
+  check(drive.privacy_trim_m === (ON_ROUTE ? 0 : 300) && drive.start_on_route === ON_ROUTE, `privacy_trim_m ${drive.privacy_trim_m}`);
+  const hz = drive.imu_rate_hz_measured;
+  check(typeof hz === 'number' && hz > 40 && hz < 80, `plausible measured rate ${hz} Hz (pump is ~60 Hz)`);
+  check(Math.abs(sumHz - hz) < 0.15, 'summary Hz matches drive.json');
+
+  let nImu = 0, nGps = 0, nNullLat = 0, lastT = -Infinity, monotonic = true;
+  for (const [k, n] of chunkNames.entries()) {
+    const ch = JSON.parse(strFromU8(gunzipSync(files[n])));
+    const imuLens = Object.values(ch.imu).map((a) => a.length);
+    const gpsLens = Object.values(ch.gps).map((a) => a.length);
+    check(ch.schema === 'sba.chunk/1' && ch.drive_id === drive.drive_id && ch.seq === k, `${n}: header (seq ${ch.seq})`);
+    check(Object.keys(ch.imu).sort().join() === 'ax,ay,az,gx,gy,gz,interval_ms,lax,lay,laz,t_mono_ms', `${n}: imu columns`);
+    check(Object.keys(ch.gps).sort().join() === 'acc_m,heading_deg,lat,lon,speed_mps,t_epoch_ms,t_recv_mono_ms', `${n}: gps columns`);
+    check(imuLens.every((x) => x === imuLens[0]) && gpsLens.every((x) => x === gpsLens[0]), `${n}: equal-length arrays (imu ${imuLens[0]}, gps ${gpsLens[0]})`);
+    check(ch.t1_mono_ms >= ch.t0_mono_ms, `${n}: t0 <= t1`);
+    for (const t of ch.imu.t_mono_ms) { if (!(t > lastT)) monotonic = false; lastT = t; }
+    nImu += imuLens[0]; nGps += gpsLens[0];
+    nNullLat += ch.gps.lat.filter((v) => v == null).length;
+  }
+  check(monotonic, 'imu t_mono_ms strictly increasing across chunks');
+  check(nImu > SECONDS * 40, `samples ${nImu} for ${SECONDS} s`);
+  check(nGps >= SECONDS * 0.8, `GPS fixes ${nGps}`);
+  if (ON_ROUTE) check(nNullLat === 0, 'no GPS trimmed (start on route)');
+  else check(nNullLat > 0 && nNullLat <= nGps, `privacy trim nulled ${nNullLat} of ${nGps} fixes`);
+
+  // My drives lists it.
+  await page.goto(`${URL_BASE}/drives`);
+  await page.getByTestId('drive-row').first().waitFor();
+  const rowText = await page.getByTestId('drive-row').first().textContent();
+  check(rowText.includes(drive.drive_id) && rowText.includes('on phone'), '/drives lists the drive as on phone');
+} catch (e) {
+  fails.push(String(e?.stack ?? e));
+  console.log('ERROR', e);
+  try { await page.screenshot({ path: '/tmp/sba-e2e-fail.png', fullPage: true }); console.log('screenshot /tmp/sba-e2e-fail.png'); } catch { /* */ }
+} finally {
+  await browser.close();
+}
+
+if (fails.length) {
+  console.log(`\n${fails.length} FAILED`);
+  process.exit(1);
+}
+console.log(`\nALL PASS. Zip saved to ${OUT}`);
