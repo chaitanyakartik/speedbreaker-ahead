@@ -4,6 +4,24 @@ You are building **Speed-Breaker Ahead** overnight, unattended, in a cloud sessi
 morning, then goes on the first real drive at about 07:00–10:00. Your job is to have the **Tier 1 prototype built, tested
 and runnable locally** by then, so the first drive captures usable data and the detector runs on it the same morning.
 
+## SCHEDULE CHANGE (owner, Fri Dec 18 ~00:30 IST) — read before anything else
+The owner is unavailable until **Fri Dec 18, 17:00 IST**. You have the whole night AND Friday daytime, unattended.
+- **First task:** update `docs/PLAN.md` to this new shape, with a short note at the top, and commit it:
+  - now → Fri 17:00: this cloud session builds;
+  - Fri 17:00 → night: the owner + a local session deploy to AWS (budgets, `cdk deploy`, hosting, Polly clips) and finish;
+  - **Sat Dec 19: testing only** (real drives, labelling, detector tuning, video, insurance submit by 23:00);
+  - Sun: polish, final video, submit before 23:00.
+- **Your scope through Fri 17:00** (strict order; each item green before the next):
+  1. Items 1–7 below (Tier 1 local, end to end, `make prove-sim`, `cdk synth`).
+  2. Then Tier 1b that needs no AWS and no real drive:
+     - the fog/night warning screen (ring, big advised speed, beeps);
+     - the Replay page, wired to synthetic fixtures and labelled SIMULATED until real laps exist;
+     - the full CDK code for AWS Tier 1 (synth only, never deploy);
+     - the `make clips-polly` script (written, not run: there are no AWS credentials here);
+     - README draft in the agreed order.
+  3. Then a `make demo-local` that runs the whole flow on the laptop in one command, plus a written checklist for the owner's 17:00 session (exact commands for AWS login check, budgets, deploy, clips, hosting).
+- Keep the hourly pushes. Update `MORNING.md` (rename the heading "Status for the owner") every ~3 hours, so the owner can check progress on GitHub from the phone.
+
 ## Start
 1. Run the "First command" from `CLAUDE.md` (hooks path + git identity).
 2. Read `CLAUDE.md`, then `docs/SPEC.md` (Build tiers first), `docs/PLAN.md` and `docs/STACK-LOCAL.md`.
