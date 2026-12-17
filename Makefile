@@ -11,7 +11,7 @@ SBA_NGROK_DOMAIN := $(or $(SBA_NGROK_DOMAIN),$(call envval,SBA_NGROK_DOMAIN))
 SBA_DATA_DIR ?= $(or $(call envval,SBA_DATA_DIR),./.sba-data)
 
 .PHONY: help setup dev api web tunnel preview web-build test test-py test-web e2e prove prove-sim process rebuild \
-        import-drive import-sensorlogger synth freeze-params bundle secrets-scan clips-polly synth-cdk bundle clean-data
+        import-drive import-sensorlogger synth freeze-params bundle gen-audio clips-local secrets-scan clips-polly synth-cdk bundle clean-data
 
 help:
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | sort
@@ -92,6 +92,12 @@ bundle: ## Lambda zip contents in build/lambda: numpy + scipy for arm64 py3.12, 
 	rm -rf build/lambda/sba/api/local_server.py build/lambda/sba/eval build/lambda/sba/sim
 	find build/lambda -name __pycache__ -type d -prune -exec rm -rf {} +
 	@du -sh build/lambda | sed 's/^/unzipped bundle size: /'
+
+gen-audio: ## Synthesise web/public/audio/{beep,tick,chime}.wav (deterministic; made by us)
+	$(PY) python tools/gen_audio.py
+
+clips-local: ## macOS only, fallback if Polly is blocked: 53 English clips with `say` (Rishi) -> .m4a + manifest
+	$(PY) python tools/clips_local.py
 
 synth-cdk: bundle ## `cdk synth` only. Never deploys. Needs no AWS credentials.
 	cd infra && npm ci --silent && npx cdk synth --quiet
