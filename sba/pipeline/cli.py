@@ -30,9 +30,12 @@ def cmd_process(ports, drive_id: str) -> int:
     print(f"  detections: {det.get('detections')} (motion rate {det.get('imu_rate_hz_measured')} Hz, "
           f"level {det.get('level')})")
     print(f"  hits: {mg.get('hits')}  cleans: {mg.get('cleans')}  new hazards: {mg.get('new_hazards')}  "
-          f"hazards touched: {mg.get('touched')}")
+          f"hazards touched: {mg.get('touched')}  passes: {mg.get('passes')}")
+    if mg.get("no_pass_reason"):
+        print(f"  NOTE: {mg['no_pass_reason']}")
     print(f"  pack: {_pack_path(ev.get('pack_key'))} ({(sm.get('publish') or {}).get('hazards')} hazards, "
           f"{(sm.get('publish') or {}).get('provenance')})")
+    print("  (re-processed after changing the detector or params? run `make rebuild`: it is the canonical state)")
     return 0
 
 

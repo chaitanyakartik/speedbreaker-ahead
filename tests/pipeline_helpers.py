@@ -20,7 +20,8 @@ def fake_detect_drive(drive: dict, chunks: list[dict], params: dict):
 
 
 def fake_ports(root, sync=True) -> Ports:
-    S.DETECTOR_OVERRIDE = fake_detect_drive
+    """Local ports in `root`. Tests that run the pipeline must also install the fake detector with
+    monkeypatch.setattr(S, "DETECTOR_OVERRIDE", fake_detect_drive), so it never leaks into other tests."""
     root.mkdir(parents=True, exist_ok=True)
     ports = Ports(storage=FsStorage(root), store=SqliteStore(root / "sba.db"), workflow=None, params=load_params())
     ports.workflow = InprocWorkflow(ports, sync=sync)

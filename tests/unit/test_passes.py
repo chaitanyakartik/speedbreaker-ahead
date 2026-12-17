@@ -98,3 +98,13 @@ def test_jitter_while_crawling_is_one_crossing():
         t += 1000
     ps = drive_passes(hz, d1, dict(t1, fixes=fixes), None, {}, P)
     assert len(ps) == 1
+
+
+def test_breaker_between_fixes_is_interpolated():
+    # 11.1 m/s (40 km/h) with the breaker at 203 m: between two 1 Hz fixes
+    d1, t1, i1, dets1 = straight_drive(T0, tag=1, speed_mps=11.1, breakers=((203.0, 5.0),))
+    hz = hazard_from(d1, dets1)
+    ps = drive_passes(hz, d1, t1, i1, {d["det_id"]: d for d in dets1}, P)
+    assert len(ps) == 1 and ps[0]["detected"]
+    assert abs(ps[0]["t_ms"] - dets1[0]["t_ms"]) <= 100
+    assert abs(ps[0]["speed_mps"] - 11.1) < 1e-6 and ps[0]["closest_m"] < 0.5 and ps[0]["jolt"] == 5.0

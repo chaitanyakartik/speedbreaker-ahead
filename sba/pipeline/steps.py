@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import io
 import json
+import math
 import time
 
 import numpy as np
@@ -14,7 +15,7 @@ from sba.core.geo.geohash import cells_around
 from sba.core.model import drive_key, hazard_key, pass_key, region_key, strip_keys
 from sba.core.pack import build_pack
 from sba.core.trust.fold import finalize
-from sba.core.trust.passes import drive_passes
+from sba.core.trust.passes import drive_passes, quality_ok
 
 # Tests (and the integrator, until sba.core.detect.run exists) may set this to a callable with the same signature as
 # sba.core.detect.run.detect_drive(drive, chunks, params) -> (track, imu50, detections).
@@ -57,8 +58,24 @@ def read_json(storage, key: str):
     return json.loads(storage.get_bytes(key))
 
 
+def jsonable(obj):
+    """Plain JSON types from numpy scalars/arrays; non-finite floats become None."""
+    if isinstance(obj, dict):
+        return {str(k): jsonable(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [jsonable(v) for v in obj]
+    if isinstance(obj, np.ndarray):
+        return jsonable(obj.tolist())
+    if isinstance(obj, np.generic):
+        obj = obj.item()
+    if isinstance(obj, float) and not math.isfinite(obj):
+        return None
+    return obj
+
+
 def write_json(storage, key: str, obj) -> None:
-    storage.put_bytes(key, json.dumps(obj, separators=(",", ":"), allow_nan=False).encode(), "application/json")
+    storage.put_bytes(key, json.dumps(jsonable(obj), separators=(",", ":"), allow_nan=False).encode(),
+                      "application/json")
 
 
 def missing_chunks(storage, drive_id: str, n_chunks: int) -> list[int]:
@@ -159,7 +176,7 @@ def merge_drive(ports, drive: dict, track: dict, imu50: dict | None, dets: list[
             touched.add(hid)
         new_by_hz[hid], old_by_hz[hid] = new, old
 
-    hits = cleans = 0
+    hits = cleans = n_pass = 0
     for hid in sorted(touched):
         others = [] if hid in created else [strip_keys(p) for p in store.query(f"HZ#{hid}", "PASS#")
                                             if p["drive_id"] != drive_id]
@@ -172,6 +189,7 @@ def merge_drive(ports, drive: dict, track: dict, imu50: dict | None, dets: list[
             it = pass_item(p)
             keep.add((it["pk"], it["sk"]))
             if p["drive_id"] == drive_id:
+                n_pass += 1
                 hits += p["outcome"] == "hit"
                 cleans += p["outcome"] == "clean"
                 if old_items.get((it["pk"], it["sk"])) != it:
@@ -188,10 +206,14 @@ def merge_drive(ports, drive: dict, track: dict, imu50: dict | None, dets: list[
         elif hz2 != orig[hid]:
             pk, sk = hazard_key(hid)
             store.update(pk, sk, set_=hz2, expected_version=versions[hid])
+    no_pass_reason = None
+    if not quality_ok(track):
+        no_pass_reason = (f"no passes recorded: detector level {track.get('level')}, orient_ok "
+                          f"{track.get('orient_ok')} (SPEC §10.1 needs orient_ok and level >= 1)")
     return {"touched": sorted(touched),
             "summary": {"detections": len(dets), "eligible": sum(1 for d in dets if eligible(d)),
-                        "hits": hits, "cleans": cleans, "new_hazards": len(created), "joined": len(joined),
-                        "touched": len(touched)}}
+                        "passes": n_pass, "hits": hits, "cleans": cleans, "new_hazards": len(created),
+                        "joined": len(joined), "touched": len(touched), "no_pass_reason": no_pass_reason}}
 
 
 def publish_pack(ports, now: int | None = None) -> dict:
@@ -221,10 +243,17 @@ def detect(event: dict, ports) -> dict:
         raise MissingChunks(miss)
     chunks = [json.loads(gzip.decompress(st.get_bytes(chunk_key(drive_id, i)))) for i in range(n)]
     track, imu50, dets = _detector()(drive, chunks, ports.params)
+    track, dets = jsonable(track), jsonable(dets)
     write_json(st, derived_key(drive_id, "track.json"), track)
     write_json(st, derived_key(drive_id, "detections.json"), dets)
     buf = io.BytesIO()
-    np.savez_compressed(buf, **{k: np.asarray(v) for k, v in (imu50 or {}).items()})
+    cols = {}
+    for k, v in (imu50 or {}).items():
+        a = np.asarray(v)
+        if a.dtype == object:  # never pickle: None -> NaN
+            a = np.array([np.nan if x is None else x for x in a.tolist()], dtype=float)
+        cols[k] = a
+    np.savez_compressed(buf, **cols)
     st.put_bytes(derived_key(drive_id, "imu50.npz"), buf.getvalue(), "application/octet-stream")
     return {"derived_prefix": f"derived/{drive_id}/",
             "summary": {"detections": len(dets), "rate_hz": track.get("rate_hz"), "level": track.get("level"),

@@ -55,7 +55,7 @@ def recompute(hz: dict) -> dict:
     hz["last_seen"] = ms[-1]["t_ms"]
     hz["provenance"] = "SIMULATED" if any(m.get("provenance") == "SIMULATED" for m in ms) else (
         "open-data" if any(m.get("provenance") == "open-data" for m in ms) else "real")
-    hz["n_devices"] = len({m["drive_id"] for m in ms})  # Tier 1 contributor key = drive_id
+    hz["n_drives"] = len({m["drive_id"] for m in ms})  # drives whose detections joined (not devices)
     return hz
 
 

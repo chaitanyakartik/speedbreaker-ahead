@@ -192,12 +192,13 @@ def complete(ports, drive_id, headers, body, **_):
         raise ApiError(400, "bad_attempt", "attempt must be a positive integer")
     run_id = f"{drive_id}-a{attempt}"
     kind = getattr(ports.workflow, "kind", "inproc")
+    running = _running_runs(ports)  # also marks runs left RUNNING by a stopped process as FAILED
     if ports.store.get(*run_key(run_id)) is not None:  # idempotent retry of the same attempt
         return _json(202, {"run_id": run_id, "workflow": kind, "console_url": None})
     missing = S.missing_chunks(ports.storage, drive_id, n)
     if missing:
         raise ApiError(409, "missing_chunks", f"{len(missing)} chunk(s) not uploaded", missing=missing)
-    running = [r for r in _running_runs(ports) if r != run_id]
+    running = [r for r in running if r != run_id]
     if running:
         raise ApiError(409, "run_in_progress", f"run {running[0]} is still RUNNING; retry when it ends",
                        run_id=running[0])
@@ -229,6 +230,7 @@ def get_drive(ports, drive_id, **_):
 
 
 def get_run(ports, run_id, **_):
+    _running_runs(ports)
     st = ports.workflow.status(run_id)
     if st.get("status") == "UNKNOWN":
         raise ApiError(404, "not_found", f"unknown run {run_id}")

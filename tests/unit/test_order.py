@@ -4,10 +4,18 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import numpy as np  # noqa: E402
+import pytest  # noqa: E402
 from fake_drives import BASE, offset, straight_drive  # noqa: E402
-from pipeline_helpers import fake_ports, ingest, process  # noqa: E402
+from pipeline_helpers import FAKE_OUTPUT, fake_detect_drive, fake_ports, ingest, process  # noqa: E402
 
+from sba.pipeline import steps as S  # noqa: E402
 from sba.pipeline.rebuild import rebuild  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _fake_detector(monkeypatch):
+    monkeypatch.setattr(S, "DETECTOR_OVERRIDE", fake_detect_drive)
 
 T0 = 1_797_530_000_000
 H = 3_600_000
@@ -101,3 +109,30 @@ def test_cli_process_and_rebuild(tmp_path, monkeypatch, capsys):
     assert cli.main(["rebuild"]) == 0
     assert "hazards: 2" in capsys.readouterr().out
     assert cli.main(["process", "01" + "0" * 24]) == 1  # unknown drive: fails cleanly
+
+
+def test_numpy_detector_output_is_written_as_json(tmp_path):
+    """The real detector builds its dicts from numpy: np.bool_, np.int64, np.float32 and NaN must not break detect."""
+    ports = fake_ports(tmp_path)
+    drive, track, imu50, dets = straight_drive(T0, tag=9)
+    track = dict(track, level=np.int64(1), orient_ok=np.bool_(True),
+                 fixes=[[np.int64(f[0]), np.float64(f[1]), np.float64(f[2]), np.float32(f[3]),
+                         np.float32(f[4]) if i % 7 else float("nan"), np.float32(f[5]), np.bool_(f[6]),
+                         np.bool_(f[7])] for i, f in enumerate(track["fixes"])])
+    dets = [dict(d, t_ms=np.int64(d["t_ms"]), gps_ok=np.bool_(True), speed_mps=np.float32(8.0),
+                 features={"jolt_front": np.float32(4.0), "hf_frac": float("nan")}) for d in dets]
+    imu50 = {"t_ms": np.asarray(imu50["t_ms"]).astype(np.int64), "a_v_hp": imu50["a_v_hp"].astype(np.float32),
+             "mask": np.zeros(len(imu50["t_ms"]), dtype=np.uint8)}
+    ingest(ports, drive, track, imu50, dets)
+    run = process(ports, drive["drive_id"])
+    assert run["status"] == "SUCCEEDED", run.get("error")
+    assert run["event"]["summaries"]["merge"]["hits"] == 1
+    FAKE_OUTPUT.pop(drive["drive_id"])
+
+
+def test_level0_drive_says_why_it_has_no_passes(tmp_path):
+    ports = fake_ports(tmp_path)
+    d = straight_drive(T0, tag=10, level=0, det_class="bump")
+    ingest(ports, *d)
+    sm = process(ports, d[0]["drive_id"])["event"]["summaries"]["merge"]
+    assert sm["passes"] == 0 and sm["new_hazards"] == 1 and "level 0" in sm["no_pass_reason"]
