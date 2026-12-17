@@ -83,3 +83,21 @@ def test_reprocessing_a_drive_changes_nothing(tmp_path):
     process(ports, drives[0][0]["drive_id"])
     assert snapshot(ports) == s1
     assert {it["sk"]: it["version"] for it in ports.store.scan_prefix("CELL#")} == v1  # not even rewritten
+
+
+def test_cli_process_and_rebuild(tmp_path, monkeypatch, capsys):
+    from sba.pipeline import cli
+
+    monkeypatch.setenv("SBA_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("SBA_SQLITE_PATH", str(tmp_path / "sba.db"))
+    monkeypatch.setenv("SBA_WORKFLOW", "deferred")  # `make process` must work whatever the workflow mode
+    ports = fake_ports(tmp_path)
+    d = four_drives()[0]
+    ingest(ports, *d)
+    assert cli.main(["process", d[0]["drive_id"]]) == 0
+    out = capsys.readouterr().out
+    assert "SUCCEEDED" in out and "detections: 2" in out and "new hazards: 2" in out
+    assert str(tmp_path / "public" / "packs" / "blr" / "latest.json") in out
+    assert cli.main(["rebuild"]) == 0
+    assert "hazards: 2" in capsys.readouterr().out
+    assert cli.main(["process", "01" + "0" * 24]) == 1  # unknown drive: fails cleanly

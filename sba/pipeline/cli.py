@@ -13,7 +13,11 @@ def _pack_path(key: str) -> str:
 
 def cmd_process(ports, drive_id: str) -> int:
     from sba.adapters.local.inproc_workflow import run_pipeline
+    from sba.core.model import drive_key
 
+    if ports.store.get(*drive_key(drive_id)) is None and not ports.storage.exists(f"raw/{drive_id}/drive.json"):
+        print(f"unknown drive {drive_id}: import it first (make import-drive ZIP=...)", file=sys.stderr)
+        return 1
     run = run_pipeline(ports, drive_id, f"{drive_id}-cli")
     ev = run["event"]
     sm = ev.get("summaries", {})
