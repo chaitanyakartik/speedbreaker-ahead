@@ -29,9 +29,12 @@ raw/<drive_id>/chunk-00001.json.gz      ...
 - `interval_ms` = `event.interval` as the browser reports it (some browsers have reported seconds; the recorder stores
   it raw and the detector never trusts it, it measures the rate from `t_mono_ms` deltas).
 - GPS `speed_mps`/`heading_deg` entries may be `null`; negative speed is stored as `null`.
+- GPS `lat`/`lon` entries may be `null`: the phone's privacy trim (SPEC §3.5) nulls fixes within 300 m of the first
+  and last fix, keeping the arrays equal length.
 - A chunk may hold zero GPS fixes. IMU and GPS arrays within one block are equal length.
 
-**`drive.json`** is SPEC §14.1. **ADDED** optional fields: `"simulated": true` on synthetic drives (with
+**`drive.json`** is SPEC §14.1, plus `status: "on_phone"` while it is only on the phone, and sync-tap markers carry
+`phase` (`start`/`stop`) and `peak_abs_a_mps2`. **ADDED** optional fields: `"simulated": true` on synthetic drives (with
 `"provenance": "SIMULATED"`, `"source": "synthetic"`), `"start_on_route": bool`, and `"imu_interval_ms_median"`.
 
 ## 2. Exported drive: `<drive_id>.sba.zip` **ADDED**
