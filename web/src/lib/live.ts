@@ -402,7 +402,9 @@ export class LiveDetector {
       x_baseline: sig && sig > 0 ? r(jolt_peak / sig, 1) : null, dur_s: r(dur), hit_len_m: hit_len_m != null ? r(hit_len_m, 2) : null,
       hf_frac: hf != null ? r(hf) : null, first, speed_kmh: vKmh != null ? r(vKmh, 1) : null, threshold: r(o.thr),
       lat: ctx.lat, lon: ctx.lon, tags,
-      notable: (kind === 'breaker' || kind === 'pothole?') && !tags.some((t) => t === 'slow' || t.startsWith('quiet:')),
+      // Only breakers pop/speak for now: on the bus drive 25 of 30 notable pothole? events were on no tap and it caught
+      // 1 of 10 pothole taps (LEARNINGS 2026-12-18). pothole? still shows as a silent mark. Revisit with a 2nd labelled drive.
+      notable: kind === 'breaker' && !tags.some((t) => t === 'slow' || t.startsWith('quiet:')),
       n_runs: o.runs,
     };
   }

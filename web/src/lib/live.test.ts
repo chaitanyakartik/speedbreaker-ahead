@@ -317,8 +317,10 @@ describe('LiveDetector classification (breaker = long + smooth, rough = many run
     expect(ev[0].notable).toBe(false);
   });
 
-  it('the dip is notable; slow and quiet events are not; a bump is never notable', () => {
-    expect(one(gen({ seconds: 20, seed: 22, extra: (t) => dip(t, 10) }))[0].notable).toBe(true);
+  it('only breakers are notable (a pothole? dip is a silent mark for now); slow and quiet events are not; a bump is never notable', () => {
+    const dipEv = one(gen({ seconds: 20, seed: 22, extra: (t) => dip(t, 10) }))[0];
+    expect(dipEv.kind).toBe('pothole?');
+    expect(dipEv.notable).toBe(false);
     const slow = one(gen({ seconds: 20, seed: 26, extra: (t) => hump(t, 10) }), { ...ctx20, speedKmh: 5 });
     expect(slow[0].tags).toContain('slow');
     expect(slow[0].notable).toBe(false);
