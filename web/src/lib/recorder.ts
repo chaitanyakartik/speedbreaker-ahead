@@ -54,6 +54,9 @@ export interface GpsFix {
   speed_mps: number | null; heading_deg: number | null;
 }
 
+// breaker / pothole = one tap at the spot; road_good / road_bad start a stretch that lasts until the next road_* label
+// (road_end closes it; Stop adds road_end if a stretch is open). rating = the old 1/2/3 pad.
+export type LabelType = 'breaker' | 'rating' | 'pothole' | 'road_good' | 'road_bad' | 'road_end';
 export type VehicleClass = 'car' | 'auto' | 'two_wheeler';
 export type Mount = 'rigid' | 'seat' | 'hand' | 'unknown';
 
@@ -77,7 +80,7 @@ export interface DriveJson {
   markers: { t_mono_ms: number; type: string; [k: string]: unknown }[];
   privacy_trim_m: number;
   start_on_route: boolean;
-  passenger_labels: { t_mono_ms: number; type: 'breaker' | 'rating'; value?: number }[];
+  passenger_labels: { t_mono_ms: number; type: LabelType; value?: number }[];
   client_log: { t_mono_ms: number; t_epoch_ms: number; type: string; [k: string]: unknown }[];
   status: 'on_phone';
 }
@@ -382,7 +385,7 @@ class Recorder {
     this.enqueue(() => this.saveMeta());
   }
 
-  addLabel(type: 'breaker' | 'rating', value?: number) {
+  addLabel(type: LabelType, value?: number) {
     if (!this.drive) return;
     const l: DriveJson['passenger_labels'][number] = { t_mono_ms: performance.now(), type };
     if (value != null) l.value = value;

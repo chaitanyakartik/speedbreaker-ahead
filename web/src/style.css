@@ -123,3 +123,16 @@ html.sba-recording, html.sba-recording body { overscroll-behavior: none; }
 .livelast.fresh { background: #2a2410; }
 .livelast .gbadge { grid-row: auto; }
 .ll-kind { font-size: 22px; font-weight: 800; }
+
+/* human label pad */
+.padrow2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.lpad .padbtn { font-size: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.padbtn.road { min-height: 96px; }
+.padbtn.road.good { border-color: #2f8f55; color: #8fe0ad; }
+.padbtn.road.bad { border-color: #a33; color: #ff9d9d; }
+.padbtn.road.good.on { background: #1f5f3a; color: #fff; border-color: #5be0a0; box-shadow: 0 0 0 3px #5be0a055; }
+.padbtn.road.bad.on { background: #6a2323; color: #fff; border-color: #ff6b6b; box-shadow: 0 0 0 3px #ff6b6b55; }
+.rtime { font-size: 16px; font-weight: 700; }
+.padbtn.breaker, .padbtn.pothole { min-height: 110px; }
+.padbtn.pothole { border-color: #b07cff; color: #cfb0ff; }
+.rcount { font-size: 15px; font-weight: 600; opacity: .75; }

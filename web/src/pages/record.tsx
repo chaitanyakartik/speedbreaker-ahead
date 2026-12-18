@@ -4,7 +4,7 @@
 // Above 10 km/h (SPEC §3.1) only the label pad and the Stop long-press work.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { controlsLocked, useStatus } from '../lib/status';
-import { recorder, useRecorder, type Mount, type VehicleClass } from '../lib/recorder';
+import { recorder, useRecorder, type LabelType, type Mount, type VehicleClass } from '../lib/recorder';
 import { listDrives, type DriveRec } from '../lib/idb';
 import { motionNeedsPermission, motionSupported, peakAbsA, requestMotionPermission, useMotion, type MotionPermission } from '../lib/sensors';
 import { gpsErrorText, gpsSupported, startGps, stopGps, useGps } from '../lib/gps';
@@ -212,6 +212,8 @@ export function Record() {
 
   const onStop = () => {
     if (!recorder.active || recorder.stopping || prompt === 'tap-stop') return;
+    const open = roadState(recorder.drive?.passenger_labels ?? []);
+    if (open) recorder.addLabel('road_end');
     recorder.log('stop_pressed');
     if (session.dashcam) { live.quiet = 'sync'; recorder.addMarker('sync_tap', { phase: 'stop' }); setPrompt('tap-stop'); }
     else void finishStop();
@@ -222,9 +224,9 @@ export function Record() {
     if (phase === 'stop') void finishStop(); else { setTimeout(() => { if (live.quiet === 'sync') live.quiet = null; }, 1500); setPrompt(null); }
   };
 
-  const label = (type: 'breaker' | 'rating', value?: number) => {
+  const label = (type: LabelType, value?: number) => {
     recorder.addLabel(type, value);
-    const txt = type === 'breaker' ? 'Breaker' : `Rating ${value}`;
+    const txt = labelText(type, value);
     setFlash(`${txt} ✓`);
     if (flashTimer.current) clearTimeout(flashTimer.current);
     flashTimer.current = setTimeout(() => setFlash(null), 1500);
@@ -232,7 +234,7 @@ export function Record() {
   };
   const undo = () => {
     const l = recorder.undoLabel();
-    setFlash(l ? `Undone: ${l.type === 'breaker' ? 'Breaker' : `Rating ${l.value}`}` : 'Nothing to undo');
+    setFlash(l ? `Undone: ${labelText(l.type, l.value)}` : 'Nothing to undo');
     if (flashTimer.current) clearTimeout(flashTimer.current);
     flashTimer.current = setTimeout(() => setFlash(null), 1500);
   };
@@ -344,16 +346,7 @@ export function Record() {
 
       <LiveLast />
 
-      <div class="pad">
-        <button type="button" class="padbtn breaker" onClick={() => label('breaker')} data-testid="pad-breaker">Breaker</button>
-        <div class="padrow">
-          {[1, 2, 3].map((v) => (
-            <button type="button" class="padbtn" onClick={() => label('rating', v)} data-testid={`pad-${v}`}>{v}</button>
-          ))}
-        </div>
-        <button type="button" class="padbtn undo" onClick={undo} data-testid="pad-undo">Undo last</button>
-        <p class="flash" aria-live="polite">{flash ?? `${labels.length} label${labels.length === 1 ? '' : 's'}`}</p>
-      </div>
+      <LabelPad labels={labels} onLabel={label} onUndo={undo} flash={flash} />
 
       <LongPress ms={2000} onDone={onStop} disabled={rec.stopping}>
         {rec.stopping ? 'Saving…' : 'Hold 2 s to Stop'}
@@ -383,4 +376,49 @@ function PreStartCalibrate({ prefs }: { prefs: Prefs }) {
     );
   }
   return <CalibratePanel />;
+}
+
+type Lbl = { t_mono_ms: number; type: LabelType; value?: number };
+function labelText(t: LabelType, v?: number): string {
+  return t === 'breaker' ? 'Speed breaker' : t === 'pothole' ? 'Pothole' : t === 'road_good' ? 'Good road started'
+    : t === 'road_bad' ? 'Bad road started' : t === 'road_end' ? 'Road stretch ended' : `Rating ${v}`;
+}
+/** The open road stretch, from the last road_* label (so Undo just works). */
+function roadState(labels: Lbl[]): { type: 'road_good' | 'road_bad'; since: number } | null {
+  for (let i = labels.length - 1; i >= 0; i--) {
+    const l = labels[i];
+    if (l.type === 'road_good' || l.type === 'road_bad') return { type: l.type, since: l.t_mono_ms };
+    if (l.type === 'road_end') return null;
+  }
+  return null;
+}
+
+/** Human labelling: Good/Bad road are stretches (tap to start, tap the other to switch, tap again to end);
+ *  Speed breaker and Pothole are one tap at the spot. All stay tappable while moving. */
+function LabelPad({ labels, onLabel, onUndo, flash }: { labels: Lbl[]; onLabel: (t: LabelType) => void; onUndo: () => void; flash: string | null }) {
+  const [, tick] = useState(0);
+  useEffect(() => { const id = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(id); }, []);
+  const road = roadState(labels);
+  const secs = road ? Math.floor((performance.now() - road.since) / 1000) : 0;
+  const tapRoad = (t: 'road_good' | 'road_bad') => onLabel(road?.type === t ? 'road_end' : t);
+  const n = (t: LabelType) => labels.filter((l) => l.type === t).length;
+  return (
+    <div class="pad lpad">
+      <div class="padrow2">
+        <button type="button" class={`padbtn road good ${road?.type === 'road_good' ? 'on' : ''}`} onClick={() => tapRoad('road_good')} data-testid="pad-good">
+          Good road{road?.type === 'road_good' ? <span class="rtime mono">● {fmtDur(secs * 1000)}</span> : null}
+        </button>
+        <button type="button" class={`padbtn road bad ${road?.type === 'road_bad' ? 'on' : ''}`} onClick={() => tapRoad('road_bad')} data-testid="pad-bad">
+          Bad road{road?.type === 'road_bad' ? <span class="rtime mono">● {fmtDur(secs * 1000)}</span> : null}
+        </button>
+      </div>
+      <p class="dim small" style="margin:0;text-align:center">{road ? `Tap ${road.type === 'road_good' ? 'Good' : 'Bad'} road again to end the stretch` : 'No road stretch running'}</p>
+      <div class="padrow2">
+        <button type="button" class="padbtn breaker" onClick={() => onLabel('breaker')} data-testid="pad-breaker">Speed breaker<span class="rcount">{n('breaker')}</span></button>
+        <button type="button" class="padbtn pothole" onClick={() => onLabel('pothole')} data-testid="pad-pothole">Pothole<span class="rcount">{n('pothole')}</span></button>
+      </div>
+      <button type="button" class="padbtn undo" onClick={onUndo} data-testid="pad-undo">Undo last</button>
+      <p class="flash" aria-live="polite">{flash ?? `${labels.length} label${labels.length === 1 ? '' : 's'}`}</p>
+    </div>
+  );
 }
