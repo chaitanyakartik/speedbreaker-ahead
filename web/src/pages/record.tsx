@@ -11,7 +11,7 @@ import { gpsErrorText, gpsSupported, startGps, stopGps, useGps } from '../lib/gp
 import { NO_WAKELOCK_FIX, releaseWakeLock, requestWakeLock } from '../lib/wakelock';
 import { ExportPanel, UploadPanel, fmtBytes, fmtDur } from './drives';
 import { live } from '../lib/livesession';
-import { CalibratePanel, LiveFeed } from './livefeed';
+import { CalibratePanel, LiveFeed, LiveLast } from './livefeed';
 
 const PREFS_KEY = 'sba.record.prefs.v1';
 interface Prefs { vehicle: VehicleClass; mount: Mount; startOnRoute: boolean }
@@ -342,8 +342,7 @@ export function Record() {
         {st.online ? null : <span class="chip">Saving on phone</span>}
       </div>
 
-      <CalibratePanel compact />
-      <LiveFeed />
+      <LiveLast />
 
       <div class="pad">
         <button type="button" class="padbtn breaker" onClick={() => label('breaker')} data-testid="pad-breaker">Breaker</button>
@@ -359,6 +358,8 @@ export function Record() {
       <LongPress ms={2000} onDone={onStop} disabled={rec.stopping}>
         {rec.stopping ? 'Saving…' : 'Hold 2 s to Stop'}
       </LongPress>
+      <LiveFeed />
+      <CalibratePanel compact />
       <p class="dim small mono" style="word-break:break-all">{rec.drive?.drive_id}</p>
     </div>
   );

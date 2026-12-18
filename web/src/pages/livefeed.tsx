@@ -179,3 +179,27 @@ export function LiveFeed() {
     </div>
   );
 }
+
+/** One-line latest event + calibration state, kept above the label pad so the pad and Stop stay on screen. */
+export function LiveLast() {
+  const L = useLive();
+  const [, tick] = useState(0);
+  useEffect(() => { const id = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(id); }, []);
+  const e = L.events[0];
+  const fresh = e && performance.now() - e.t_mono_ms < 6000;
+  return (
+    <div class={`card livelast ${e ? GRADE_CLS[e.grade] : ''} ${fresh ? 'fresh' : ''}`} data-testid="live-top"
+      onClick={() => document.querySelector('.livefeed')?.scrollIntoView({ behavior: 'smooth' })}>
+      {e ? (
+        <>
+          <span class={`gbadge ${GRADE_CLS[e.grade]}`}>{e.grade}</span>
+          <span class="ll-kind">{kindWord(e.kind)}</span>
+          <span class="mono small">{e.jolt_peak.toFixed(1)} m/s²{e.x_baseline != null ? ` · ${e.x_baseline.toFixed(0)}×` : ''}</span>
+          <span class="dim small">{ago(e.t_mono_ms)} · {L.events.length} total</span>
+        </>
+      ) : (
+        <span class="dim small">Live: no bumps yet · {L.calib ? `calibrated (${L.calib.quality})` : 'not calibrated (scroll down)'}</span>
+      )}
+    </div>
+  );
+}
