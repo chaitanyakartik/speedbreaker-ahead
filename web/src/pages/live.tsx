@@ -169,12 +169,14 @@ export function LivePage() {
       <LiveMap marks={marks} padding={pad} />
       {t === 'cockpit' && <><div class="scr-vig-top" /><div class="scr-vig-bottom" /></>}
       <StatusBar stage="map" startedMono={rec.startedMono} />
-      <div class="scr-toast" data-testid="live-toast"><HazardToast pop={pop} /></div>
+      <div class="scr-top">
       <div class="scr-banners">
         {denied && <div class="scr-banner">Motion access is off for this site. Reopen the link and allow it.</div>}
         {!denied && noMotion && <div class="scr-banner" data-testid="no-motion">No motion data is arriving.</div>}
         {rec.lastError && <div class="scr-banner">Saving problem: {rec.lastError}</div>}
-        {(st.wakeLock === 'unsupported' || st.wakeLock === 'lost') && <div class="scr-banner warn">Screen may sleep. {NO_WAKELOCK_FIX}</div>}
+        {(st.wakeLock === 'unsupported' || st.wakeLock === 'lost') && <div class="scr-banner warn" title={NO_WAKELOCK_FIX}>Screen may sleep</div>}
+      </div>
+      <div data-testid="live-toast"><HazardToast pop={pop} /></div>
       </div>
       {t === 'cockpit' && (
         <div class="scr-cluster">

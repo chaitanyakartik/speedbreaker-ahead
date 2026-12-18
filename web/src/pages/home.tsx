@@ -46,7 +46,7 @@ function DriveRow({ d, me }: { d: DriveListItem; me: string }) {
         <span class="app-drive__top"><StageTag stage={d.stage} /><span class="app-drive__when">{fmtWhen(d.started_at)}</span></span>
         <span class="app-pill" data-s={d.status} data-testid="past-drive-status">{statusWord(d.status)}</span>
         <span class="app-drive__meta">
-          <span><b>{d.minutes != null ? d.minutes.toFixed(0) : '—'}</b> min</span>
+          <span><b>{d.minutes != null ? (d.minutes < 10 ? d.minutes.toFixed(1) : d.minutes.toFixed(0)) : '—'}</b> min</span>
           <span><b>{d.km != null ? d.km.toFixed(1) : '—'}</b> km</span>
           {(d.n_labels.breaker > 0 || d.stage === 'survey') && <span class="app-count" title="Speed breakers tapped"><HazardIcon kind="breaker" variant="hollow" size={18} theme={t} /><b>{d.n_labels.breaker}</b></span>}
           {(d.n_labels.pothole > 0 || d.stage === 'survey') && <span class="app-count" title="Potholes tapped"><HazardIcon kind="pothole" variant="hollow" size={18} theme={t} /><b>{d.n_labels.pothole}</b></span>}
@@ -99,13 +99,13 @@ export function Home() {
   return (
     <main class="app" data-testid="home">
       <PageHead title="Speed-Breaker Ahead"
-        right={<>
+        sub={<>
+          <span data-testid="home-phone">This phone: <b>{name || `phone ${shortDeviceId(me)}`}</b></span>
+          {!name && <a href="/settings">Name it</a>}
+          <span class="app-head__right">
           <button type="button" class="app-iconbtn with-text" aria-expanded={look} onClick={() => setLook(!look)} data-testid="home-look">Look</button>
           <a class="app-iconbtn with-text" href="/settings" data-testid="home-settings">Settings</a>
-        </>}
-        sub={<>
-          <span data-testid="home-phone">{name ? <>This phone: <b>{name}</b></> : <>This phone: <b>{`phone ${shortDeviceId(me)}`}</b></>}</span>
-          {!name && <a href="/settings">Name it</a>}
+          </span>
         </>} />
       {look && <div class="app-drawer"><ThemePicker /></div>}
 

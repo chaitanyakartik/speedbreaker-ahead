@@ -27,25 +27,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { launch, loadPlaywright, loginAndGo } from './lib.mjs';
 
 const require = createRequire(import.meta.url);
-function loadPlaywright() {
-  const tries = [];
-  for (const name of ['playwright', 'playwright-core']) {
-    tries.push(name);
-    if (process.env.SBA_PLAYWRIGHT_DIR) tries.push(`${process.env.SBA_PLAYWRIGHT_DIR}/${name}`);
-  }
-  try {
-    const root = execSync('npm root -g', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
-    tries.push(`${root}/playwright`, `${root}/playwright-core`);
-  } catch { /* no npm */ }
-  tries.push('/opt/node-tools/node_modules/playwright');
-  for (const p of tries) {
-    try { return require(p); } catch { /* next */ }
-  }
-  throw new Error('playwright not found (install it, or set SBA_PLAYWRIGHT_DIR to a node_modules that has playwright-core)');
-}
-const { chromium } = loadPlaywright();
+const { chromium } = loadPlaywright(); // lib.mjs: also SBA_PLAYWRIGHT_DIR
 const { unzipSync, zipSync, gunzipSync, strFromU8, strToU8 } = require('fflate');
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -156,7 +141,7 @@ let calInfo = {};
 let liveInfo = {};
 let offlineInfo = {};
 try {
-  await page.goto(`${URL_BASE}/record`, { waitUntil: 'load' });
+  await loginAndGo(page, URL_BASE, '/record');
   await page.getByTestId('start').waitFor();
   await setGps(START, 0, null);
 

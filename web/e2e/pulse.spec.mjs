@@ -26,17 +26,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { launch, loadPlaywright, loginAndGo } from './lib.mjs';
 
 const require = createRequire(import.meta.url);
-function loadPlaywright() {
-  try { return require('playwright'); } catch { /* not local */ }
-  const root = execSync('npm root -g').toString().trim();
-  for (const p of [`${root}/playwright`, '/opt/node-tools/node_modules/playwright']) {
-    try { return require(p); } catch { /* next */ }
-  }
-  throw new Error('playwright not found (expected a global install)');
-}
-const { chromium } = loadPlaywright();
+const { chromium } = loadPlaywright(); // lib.mjs: also SBA_PLAYWRIGHT_DIR
 const { unzipSync, zipSync, gunzipSync, strFromU8, strToU8 } = require('fflate');
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -106,7 +99,7 @@ function py(args) {
   return execFileSync('uv', ['run', '--python', '3.12', 'python', ...args], { cwd: REPO, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
-const browser = await chromium.launch({ headless: !HEADED });
+const browser = await launch(chromium, !HEADED);
 const context = await browser.newContext({
   viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true,
   geolocation: { ...START, accuracy: 5 }, permissions: ['geolocation'], acceptDownloads: true,
@@ -126,7 +119,7 @@ async function setGps(pos, speed, heading) {
 let pulses = [];
 let driveId = null;
 try {
-  await page.goto(`${URL_BASE}/record`, { waitUntil: 'load' });
+  await loginAndGo(page, URL_BASE, '/record');
   await page.getByTestId('start').waitFor();
   await setGps(START, 0, null);
 

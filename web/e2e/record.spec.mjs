@@ -1,4 +1,4 @@
-// End-to-end check of the phone recorder in headless Chromium (no phone, synthetic sensors).
+// End-to-end check of the phone recorder (logs in first: every page is behind the login gate; needs the API too) in headless Chromium (no phone, synthetic sensors).
 //
 //   cd web && npx vite build && SBA_PORT_WEB=8732 npx vite preview &      # or any port; then:
 //   SBA_E2E_URL=http://127.0.0.1:8732 node e2e/record.spec.mjs
@@ -19,17 +19,10 @@ import { execSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname } from 'node:path';
+import { launch, loadPlaywright, loginAndGo } from './lib.mjs';
 
 const require = createRequire(import.meta.url);
-function loadPlaywright() {
-  try { return require('playwright'); } catch { /* not local */ }
-  const root = execSync('npm root -g').toString().trim();
-  for (const p of [`${root}/playwright`, '/opt/node-tools/node_modules/playwright']) {
-    try { return require(p); } catch { /* next */ }
-  }
-  throw new Error('playwright not found (expected a global install)');
-}
-const { chromium } = loadPlaywright();
+const { chromium } = loadPlaywright(); // lib.mjs: also SBA_PLAYWRIGHT_DIR
 const { unzipSync, zipSync, gunzipSync, strFromU8, strToU8 } = require('fflate');
 
 const URL_BASE = process.env.SBA_E2E_URL || 'http://127.0.0.1:8732';
@@ -59,7 +52,7 @@ async function saveMarked(download, out) {
   return raw;
 }
 
-const browser = await chromium.launch({ headless: !HEADED });
+const browser = await launch(chromium, !HEADED);
 const context = await browser.newContext({
   viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true,
   geolocation: { ...START, accuracy: 5 }, permissions: ['geolocation'], acceptDownloads: true,
@@ -70,7 +63,7 @@ page.on('pageerror', (e) => { console.log('PAGE ERROR', e.message); fails.push(`
 page.on('console', (m) => { if (m.type() === 'error') console.log('console.error', m.text()); });
 
 try {
-  await page.goto(`${URL_BASE}/record`, { waitUntil: 'load' });
+  await loginAndGo(page, URL_BASE, '/record');
   await page.getByTestId('start').waitFor();
 
   // Synthetic devicemotion at ~60 Hz: gravity on y (phone upright), small noise, and an optional jolt.
@@ -109,13 +102,14 @@ try {
 
   // Pill -> /debug -> a plain <a href="/record"> link back: the recording must survive (no page reload).
   const idBefore = (await page.locator('.record .mono').last().textContent()).trim();
-  await page.locator('.debugpill').click();
+  // the survey screen has no pill (it owns the whole screen): go to /debug the way an in-app link does
+  await page.evaluate(() => { history.pushState(null, '', '/debug'); dispatchEvent(new PopStateEvent('popstate')); });
   await page.getByTestId('back-to-record').waitFor();
   await page.locator('a[href="/record"]').first().click();
   await page.getByTestId('timer').waitFor();
   const idAfter = (await page.locator('.record .mono').last().textContent()).trim();
   const navOk = await page.evaluate(() => performance.getEntriesByType('navigation').length === 1 && location.pathname === '/record');
-  check(idBefore === idAfter && navOk, `recording survives pill -> /debug -> link back (${idAfter})`);
+  check(idBefore === idAfter && navOk, `recording survives /debug -> link back (${idAfter})`);
 
   // Drive north ~10 m/s: one fix a second. Chromium's emulation gives no coords.speed, so the app computes it,
   // which also exercises the >10 km/h control lock (pad and Stop must keep working).
@@ -132,8 +126,8 @@ try {
       check(await page.getByTestId('pad-breaker').isEnabled(), 'pad stays enabled under the lock');
     }
     if (i % 20 === 10) { await jolt(4); await page.getByTestId('pad-breaker').click(); labelsExpected++; }
-    if (i % 20 === 12) { await page.getByTestId('pad-2').click(); labelsExpected++; }
-    if (i === 13) { await page.getByTestId('pad-3').click(); await page.getByTestId('pad-undo').click(); }
+    if (i % 20 === 12) { await page.getByTestId('pad-pothole').click(); labelsExpected++; }
+    if (i === 13) { await page.getByTestId('pad-bad').click(); await page.getByTestId('pad-undo').click(); }
     if (i % 10 === 0) {
       const chunks = await page.getByTestId('chip-chunks').textContent();
       const samples = await page.getByTestId('chip-samples').textContent();

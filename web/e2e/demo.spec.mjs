@@ -4,23 +4,16 @@
 // speechSynthesis is replaced by a recorder in the page, so the test hears what the placeholder voice would say.
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
+import { launch, loadPlaywright, loginAndGo } from './lib.mjs';
 
 const require = createRequire(import.meta.url);
-function loadPlaywright() { // same lookup as record.spec.mjs: a global install, never an npm dependency
-  try { return require('playwright'); } catch { /* not local */ }
-  const root = execSync('npm root -g').toString().trim();
-  for (const p of [`${root}/playwright`, '/opt/node-tools/node_modules/playwright']) {
-    try { return require(p); } catch { /* next */ }
-  }
-  throw new Error('playwright not found (expected a global install)');
-}
-const { chromium } = loadPlaywright();
+const { chromium } = loadPlaywright(); // lib.mjs: also SBA_PLAYWRIGHT_DIR
 
 const URL = process.env.SBA_E2E_URL ?? 'http://127.0.0.1:8752';
 const fails = [];
 const check = (ok, msg) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${msg}`); if (!ok) fails.push(msg); };
 
-const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'], ...(process.env.SBA_E2E_CHROME === '1' ? { channel: 'chrome' } : {}) });
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 await ctx.addInitScript(() => {
   window.__said = [];
@@ -35,7 +28,7 @@ await ctx.addInitScript(() => {
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
-await page.goto(`${URL}/demo`, { waitUntil: 'domcontentloaded' });
+await loginAndGo(page, URL, '/demo');
 check(await page.getByText('REPLAY', { exact: true }).first().isVisible(), 'REPLAY label visible');
 check((await page.content()).includes('SIMULATED'), 'built-in track labelled SIMULATED');
 await page.getByText('4×').first().click();                 // click 1: speed (optional)

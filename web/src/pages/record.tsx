@@ -288,7 +288,7 @@ export function Record() {
               </p>
             )}
             {rec.lastError && <p class="banner bad">Saving problem: {rec.lastError}</p>}
-            {(st.wakeLock === 'unsupported' || st.wakeLock === 'lost') && <p class="banner warn">Screen may sleep: {NO_WAKELOCK_FIX}</p>}
+            {(st.wakeLock === 'unsupported' || st.wakeLock === 'lost') && <p class="banner warn" title={NO_WAKELOCK_FIX}>Screen may sleep</p>}
           </div>
           {flash && <div class="svy-flash" aria-live="polite" data-testid="pad-flash">{flash}</div>}
         </div>
@@ -370,7 +370,7 @@ function LabelPad({ labels, onLabel, onUndo, onStop, stopping }:
     return (
       <button type="button" class={`svy-btn svy-road svy-road--${good ? 'good' : 'bad'}${on ? ' is-on' : ''}`} aria-pressed={on}
         onClick={() => tapRoad(k)} data-testid={good ? 'pad-good' : 'pad-bad'}>
-        <HazardIcon kind={good ? 'good' : 'bad'} size={t === 'sign' ? 34 : 30} theme={t} />
+        <HazardIcon kind={good ? 'good' : 'bad'} size={t === 'sign' ? 26 : 30} theme={t} />
         <span><b>{good ? 'Good road' : 'Bad road'}</b><small>{on ? fmtDur(secs * 1000) : 'Tap to start'}</small></span>
         <span class="svy-state">{on ? 'ON' : 'OFF'}</span>
       </button>

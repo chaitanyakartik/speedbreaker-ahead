@@ -27,6 +27,7 @@ body { font-family: var(--sba-font-ui); }
 .app-head__row { display: flex; align-items: center; gap: 10px; min-height: 48px; }
 .app-head__row .app-h1 { flex: 1; min-width: 0; }
 .app-head__right { display: flex; gap: 8px; align-items: center; }
+.app-head__sub .app-head__right { margin-left: auto; }
 .app-head__sub { margin-top: 6px; color: var(--sba-text-2); font-size: 15px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .app-iconbtn { display: inline-grid; place-items: center; min-width: 44px; height: 44px; padding: 0 10px; border-radius: var(--sba-r-md);
   background: var(--sba-surface); border: 1px solid var(--sba-line); color: var(--sba-text); text-decoration: none; font: inherit; font-weight: 700; font-size: 15px; gap: 6px; }
@@ -133,12 +134,11 @@ body { font-family: var(--sba-font-ui); }
 .scr > .sba-livemap { position: absolute; inset: 0; }
 .scr-vig-top { position: absolute; z-index: 2; inset: 0 0 auto; height: 170px; background: linear-gradient(#07080a 0%, #07080ae6 30%, #07080a00 100%); pointer-events: none; }
 .scr-vig-bottom { position: absolute; z-index: 2; inset: auto 0 0; height: 400px; background: linear-gradient(#07080a00 0%, #07080ae0 26%, #07080a 46%); pointer-events: none; }
-.scr-toast { position: absolute; z-index: 6; left: 16px; right: 16px; top: calc(56px + env(safe-area-inset-top)); }
-.scr[data-theme=vivid] .scr-toast { top: calc(76px + env(safe-area-inset-top)); left: 14px; right: 14px; }
-.scr[data-theme=sign] .scr-toast { top: calc(58px + env(safe-area-inset-top)); left: 12px; right: 12px; }
-.scr-banners { position: absolute; z-index: 7; left: 12px; right: 12px; top: calc(60px + env(safe-area-inset-top)); display: grid; gap: 6px; pointer-events: none; }
-.scr[data-theme=vivid] .scr-banners { top: calc(80px + env(safe-area-inset-top)); }
-.scr-banner { padding: 10px 12px; border-radius: var(--sba-r-md); font-weight: 700; font-size: 14px; background: color-mix(in srgb, var(--sba-crash) 88%, black); color: #fff; box-shadow: var(--sba-shadow-sm); }
+.scr-top { position: absolute; z-index: 6; left: 16px; right: 16px; top: calc(56px + env(safe-area-inset-top)); display: grid; gap: 8px; pointer-events: none; }
+.scr[data-theme=vivid] .scr-top { top: calc(76px + env(safe-area-inset-top)); left: 14px; right: 14px; }
+.scr[data-theme=sign] .scr-top { top: calc(58px + env(safe-area-inset-top)); left: 12px; right: 12px; }
+.scr-banners { display: flex; flex-wrap: wrap; gap: 6px; }
+.scr-banner { padding: 5px 10px; border-radius: 999px; font-weight: 700; font-size: 13px; background: color-mix(in srgb, var(--sba-crash) 88%, black); color: #fff; box-shadow: var(--sba-shadow-sm); }
 .scr-banner.warn { background: color-mix(in srgb, var(--sba-breaker) 85%, black); color: #160f02; }
 .scr-cluster { position: absolute; z-index: 4; left: 0; right: 0; bottom: calc(116px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; padding: 0 22px; pointer-events: none; }
 .scr-flank { display: grid; gap: 8px; padding-bottom: 66px; }
@@ -203,7 +203,7 @@ body { font-family: var(--sba-font-ui); }
 .svy > .app-status { position: relative; top: 0; left: 0; right: 0; min-height: 44px; }
 .svy > .app-status[data-theme=cockpit] { padding: 10px 18px 10px; border-bottom: 1px solid var(--sba-line); }
 .svy > .app-status[data-theme=vivid] { position: absolute; z-index: 5; }
-.svy[data-theme=vivid] { grid-template-rows: 0 minmax(0, 36fr) minmax(0, 64fr); }
+.svy[data-theme=vivid] { grid-template-rows: minmax(0, 36fr) minmax(0, 64fr); } /* its status bar floats over the map */
 .svy-map { position: relative; overflow: hidden; }
 .svy-map > .sba-livemap { position: absolute; inset: 0; }
 .svy[data-theme=vivid] .svy-map { border-radius: 0 0 var(--sba-r-xl) var(--sba-r-xl); }
@@ -211,14 +211,15 @@ body { font-family: var(--sba-font-ui); }
 .svy[data-theme=cockpit] .svy-map { border-bottom: 1px solid var(--sba-line-2); }
 .svy-speed { position: absolute; z-index: 3; right: 10px; top: 10px; }
 .svy[data-theme=vivid] .svy-speed { top: auto; bottom: 10px; }
+.svy[data-theme=vivid] .svy-banners { top: 70px; }
 .svy-legend { position: absolute; z-index: 3; left: 10px; bottom: 10px; display: flex; gap: 12px; align-items: center; padding: 5px 10px; border-radius: 8px; font-size: 13px; font-weight: 700; color: var(--sba-text-2); }
 .svy-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .svy[data-theme=cockpit] .svy-legend { background: #07080ad9; }
 .svy[data-theme=vivid] .svy-legend { background: var(--sba-glass); border-radius: 999px; }
 .svy[data-theme=sign] .svy-legend { top: 10px; bottom: auto; background: rgba(18, 18, 18, .88); color: #fff; border-radius: 6px; }
 .svy .sba-livemap .maplibregl-ctrl-bottom-right { bottom: 0; }
-.svy-banners { position: absolute; z-index: 4; left: 8px; right: 8px; top: 8px; display: grid; gap: 6px; }
-.svy-banners .banner { margin: 0; font-size: 14px; padding: 8px 10px; background: color-mix(in srgb, var(--sba-crash) 88%, black); color: #fff; border: 0; }
+.svy-banners { position: absolute; z-index: 4; left: 8px; right: 96px; top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+.svy-banners .banner { margin: 0; font-size: 13px; padding: 5px 10px; border-radius: 999px; background: color-mix(in srgb, var(--sba-crash) 88%, black); color: #fff; border: 0; }
 .svy-banners .banner.warn { background: color-mix(in srgb, var(--sba-breaker) 85%, black); color: #160f02; }
 
 .svy-pad { display: grid; grid-template-rows: minmax(64px, 22fr) minmax(0, 52fr) minmax(64px, auto); gap: 10px; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); min-height: 0; }
@@ -230,6 +231,7 @@ body { font-family: var(--sba-font-ui); }
 .svy-btn b { font-size: 23px; line-height: 1.05; font-weight: 800; }
 .svy-btn small { font-size: 15px; color: var(--sba-text-2); font-weight: 600; font-variant-numeric: tabular-nums; }
 .svy-road { flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; }
+.svy-road > span:not(.svy-state), .svy-undo > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .svy-road .svy-state { position: absolute; top: 8px; right: 12px; font-size: 12px; font-weight: 800; letter-spacing: .12em; color: var(--sba-text-3); }
 .svy-road.is-on .svy-state { color: var(--sba-good); }
 .svy-haz { justify-content: flex-end; padding: 14px 16px 16px; }
@@ -272,7 +274,10 @@ body { font-family: var(--sba-font-ui); }
 /* sign survey: white plates with red triangles, green plate for good road, hazard stripes on bad, blue info for undo */
 .svy[data-theme=sign] .svy-btn { border-radius: 10px; }
 .svy[data-theme=sign] .svy-btn b { font-weight: 900; font-size: 22px; letter-spacing: -.005em; }
-.svy[data-theme=sign] .svy-road { background: #2A2D33; border: 2px solid #3d4249; }
+.svy[data-theme=sign] .svy-road { background: #2A2D33; border: 2px solid #3d4249; gap: 8px; padding: 10px 10px; }
+.svy[data-theme=sign] .svy-road b { font-size: 19px; }
+.svy[data-theme=sign] .svy-road--bad { padding-right: 54px; }
+.svy[data-theme=sign] .svy-banners { top: 48px; }
 .svy[data-theme=sign] .svy-road--bad::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: 46px;
   background: repeating-linear-gradient(135deg, var(--sba-kerb) 0 12px, var(--sba-sign-black) 12px 24px); }
 .svy[data-theme=sign] .svy-road--good.is-on { background: var(--sba-good); border-color: var(--sba-good); box-shadow: inset 0 0 0 3px #fff; color: #fff; }
@@ -329,3 +334,4 @@ body { font-family: var(--sba-font-ui); }
 
 /* the legacy pages under the themed router: tame their default chrome */
 .record .card, .svy-more .card { background: var(--sba-surface); border-color: var(--sba-line); }
+.svy[data-theme=sign] .svy-road--bad > :first-child { display: none; } /* the stripes already say "bad road" */

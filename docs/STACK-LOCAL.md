@@ -124,8 +124,9 @@ speedbreaker-ahead/
 │   └── params/                  default.json (every DEFAULT, with "params_version"); frozen.json (written once
 │                                after the dev drive, hash in LEARNINGS); inside the package so the Lambda zip has them
 ├── web/                         Vite + TypeScript + Preact, one PWA
-│   ├── src/pages/               home check record drive map drives debug   label (minimal label mode; it becomes
-│   │                            /replay?mode=label in 1b)   replay [1b]   hazard about [T2]
+│   ├── src/pages/               home (stages + past drives) login settings record (SURVEY) live (MAP) drive (WARN)
+│   │                            drivedetail (/drives/:id) drives (on this phone) check map demo debug   label (minimal
+│   │                            label mode; it becomes /replay?mode=label in 1b)   replay [1b]   hazard about [T2]
 │   ├── src/lib/                 sensors gps recorder idb uploader pack ahead warner timing trust audio wakelock api
 │   │                            sun (sunset calc) [1b]   mapstyle (OSM in Tier 1; Location [optional/T2])
 │   ├── src/sw.ts                service worker (Workbox via vite-plugin-pwa) [1b]
@@ -218,6 +219,14 @@ flowchart LR
   and `VITE_LOCATION_REGION` are set at build time, otherwise OSM raster tiles painted like the draft, with the OSM
   attribution. Fonts are self-hosted in `web/public/fonts/` (SIL OFL, `LICENSES.md` there). `/gallery` shows every
   component with fake data.
+- **App shell and stages** (`web/src/app.tsx`, `web/src/pages/`): a login gate sends every page but `/login` to
+  `/login?next=…` while logged out (never during a recording). Home lists the three stages (Survey `/record`, Live map
+  `/live`, Warn `/drive`) and past drives from `GET /v1/drives` with phone and stage filter chips; `/drives/:id` draws a
+  drive on `LiveMap` (track, taps, live events, offline detections). `/record` and `/live` start the recorder with
+  `stage` `survey` / `map`; `/live` and `/drive` turn on crash detection (`CrashOverlay` is mounted once in `App`).
+  Same-origin `<a>` clicks are history pushes, so no link reloads the page mid-drive. The older tool pages (`/check`,
+  `/debug`, `/drives`, `/map`, `/demo`, `/label`) keep the debug pill and follow the theme through aliased CSS vars.
+  `web/e2e/app.spec.mjs` drives the whole flow in all three themes against a fresh local stack.
 - **Export drive:** downloads the raw chunks as one `.sba.zip`; `make import-drive ZIP=…` ingests it. This covers the
   per-origin storage trap (§6), and it is **how Friday's drives reach the laptop** (Export → AirDrop → import), so the
   tunnel is off the drive critical path.
