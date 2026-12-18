@@ -50,3 +50,5 @@ Every decision the docs did not cover is a dated line in `docs/LEARNINGS.md`. Th
   All four are fixed, with regression tests.
 
 - 2026-12-18, before the first real drive: the owner asked for a flat-road calibration step (10-20 s) and a live feed of bumps, potholes and severity while recording. Claude built both on the recorder screen as additive code (the stored drive format and the offline detector are unchanged), with unit tests and a browser test, and logged the design in LEARNINGS.
+
+- 2026-12-18, evening: the owner asked for one simple shared username/password login, a way to filter past drives, and a way to tell his own recordings from a teammate's by the phone used. Claude built the backend for it (login with signed tokens, a drives list filtered by phone and stage, a drive-detail view, packs served through the API for the Amplify host) on both the laptop server and the AWS Lambda. While doing it Claude found that the deployed API role's SSM permission had no parameter name, so it matched nothing; it is fixed in the CDK code and a test now checks it.
