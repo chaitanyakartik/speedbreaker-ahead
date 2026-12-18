@@ -5,7 +5,7 @@ synthesised template, so a step added locally and forgotten here fails a test (S
 """
 from pathlib import Path
 
-from aws_cdk import Arn, ArnFormat, CfnOutput, Duration, Stack
+from aws_cdk import ArnFormat, CfnOutput, Duration, Stack
 from aws_cdk import aws_apigatewayv2 as apigw
 from aws_cdk import aws_apigatewayv2_integrations as integ
 from aws_cdk import aws_iam as iam
@@ -17,6 +17,8 @@ from constructs import Construct
 
 BUNDLE = Path(__file__).resolve().parents[2] / "build" / "lambda"
 PASSCODE_PARAM = "/sba/write-passcode"
+LOGIN_PARAM = "/sba/login"  # SecureString JSON {"username","password"} (CONTRACTS §14), created by the deploy step
+AUTH_SECRET_PARAM = "/sba/auth-secret"  # SecureString token-signing secret, created by the deploy step
 # Task name -> (handler, memory MB). Order is the pipeline order (Tier 1: Detect → Merge → Publish → Finish).
 CHAIN = [("Detect", "sba.lambdas.detect", 1024), ("Merge", "sba.lambdas.merge", 512),
          ("Publish", "sba.lambdas.publish", 512), ("Finish", "sba.lambdas.finish", 256)]
@@ -79,9 +81,18 @@ class ComputeStack(Stack):
                             managed_policies=[iam.ManagedPolicy.from_aws_managed_policy_name(
                                 "service-role/AWSLambdaBasicExecutionRole")])
         stateful.raw_bucket.grant_put(api_role, "raw/*")
+        # ListBucket on derived/* too: without it S3 answers 403 (not 404) for a missing derived file, and the drive
+        # detail of an unprocessed drive would fail instead of falling back to the raw chunks.
         api_role.add_to_policy(iam.PolicyStatement(
             actions=["s3:ListBucket"], resources=[stateful.raw_bucket.bucket_arn],
-            conditions={"StringLike": {"s3:prefix": ["raw/*"]}}))
+            conditions={"StringLike": {"s3:prefix": ["raw/*", "derived/*"]}}))
+        stateful.raw_bucket.grant_read(api_role, "derived/*")  # GET /v1/drives(/{id}): track.json, detections.json
+        # GET /v1/packs/*, /v1/voice/*: the public bucket's files through the API (no CloudFront on this account)
+        stateful.public_bucket.grant_read(api_role, "packs/*")
+        stateful.public_bucket.grant_read(api_role, "voice/*")
+        api_role.add_to_policy(iam.PolicyStatement(
+            actions=["s3:ListBucket"], resources=[stateful.public_bucket.bucket_arn],
+            conditions={"StringLike": {"s3:prefix": ["packs/*", "voice/*"]}}))
         stateful.table.grant(api_role, "dynamodb:GetItem", "dynamodb:Query", "dynamodb:PutItem",
                              "dynamodb:UpdateItem", "dynamodb:Scan")  # Scan: RUN# items for the one-run-at-a-time 409
         stateful.raw_bucket.grant_read(api_role, "raw/*")  # drive.json on complete
@@ -89,14 +100,18 @@ class ComputeStack(Stack):
         self.state_machine.grant_read(api_role)  # DescribeExecution + GetExecutionHistory for GET /v1/runs
         api_role.add_to_policy(iam.PolicyStatement(
             actions=["ssm:GetParameter"],
-            resources=[Arn.format(dict(service="ssm", resource="parameter", resource_name=PASSCODE_PARAM.lstrip("/"),
-                                       arn_format=ArnFormat.SLASH_RESOURCE_NAME), self)]))
+            # self.format_arn with keyword args: the earlier Arn.format(dict(...)) dropped resource_name (the dict's
+            # snake_case keys are not read), so the grant was "...:parameter" and matched no parameter.
+            resources=[self.format_arn(service="ssm", resource="parameter", resource_name=p.lstrip("/"),
+                                       arn_format=ArnFormat.SLASH_RESOURCE_NAME)
+                       for p in (PASSCODE_PARAM, LOGIN_PARAM, AUTH_SECRET_PARAM)]))
         api_role.add_to_policy(iam.PolicyStatement(
             actions=["kms:Decrypt"], resources=["*"],
             conditions={"StringEquals": {"kms:ViaService": f"ssm.{self.region}.amazonaws.com"}}))
         api_fn = fn("Api", "sba.api.lambda_http.handler", 256, api_role,
                     {**base_env, "SBA_PIPELINE_ARN": self.state_machine.state_machine_arn,
-                     "SBA_PASSCODE_PARAM": PASSCODE_PARAM}, 29)
+                     "SBA_PASSCODE_PARAM": PASSCODE_PARAM, "SBA_LOGIN_PARAM": LOGIN_PARAM,
+                     "SBA_AUTH_SECRET_PARAM": AUTH_SECRET_PARAM}, 29)
 
         self.http_api = apigw.HttpApi(self, "HttpApi", api_name="sba-api",
                                       default_integration=integ.HttpLambdaIntegration("ApiInt", api_fn))

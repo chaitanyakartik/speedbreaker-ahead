@@ -273,7 +273,9 @@ def merge(event: dict, ports) -> dict:
         summary["duration_s"] = round((fixes[-1][0] - fixes[0][0]) / 1000.0, 1)
     quality = {"rate_hz": track.get("imu_rate_hz_measured") or track.get("rate_hz"), "level": track.get("level"),
                "gps_acc_p50": accs[len(accs) // 2] if accs else None, "orient_ok": track.get("orient_ok")}
-    set_drive(ports, drive_id, summary=summary, quality=quality)
+    from sba.core.drives import listing_of  # km + per-class counts for GET /v1/drives (CONTRACTS §14)
+
+    set_drive(ports, drive_id, summary=summary, quality=quality, listing=listing_of(track, dets))
     return {"touched": out["touched"], "summary": out["summary"]}
 
 

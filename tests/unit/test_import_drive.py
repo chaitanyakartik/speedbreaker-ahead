@@ -75,3 +75,12 @@ def test_main_prints_next_step(tmp_path, monkeypatch, capsys):
     assert imp.main([str(make_zip(tmp_path))]) == 0
     out = capsys.readouterr().out
     assert DID in out and f"next: make process DRIVE={DID}" in out
+
+
+def test_import_keeps_stage_and_device_name(tmp_path):
+    ports = fake_ports(tmp_path / "data")
+    imp.import_zip(make_zip(tmp_path, drive_over={"stage": "warn", "device_name": "Pixel", "listing": {"km": 1}}),
+                   ports)
+    item = ports.store.get(f"DRIVE#{DID}", "META")
+    assert item["stage"] == "warn" and item["device_name"] == "Pixel" and "listing" not in item
+    assert json.loads(ports.storage.get_bytes(f"raw/{DID}/drive.json"))["stage"] == "warn"

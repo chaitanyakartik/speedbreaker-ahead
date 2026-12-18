@@ -44,7 +44,7 @@ def recorded(tmp_path, monkeypatch):
     import boto3
     from moto import mock_aws
 
-    from sba.api import routes
+    from sba.api import auth, routes
 
     fake_aws_env(monkeypatch, tmp_path)
     monkeypatch.setattr(S, "DETECTOR_OVERRIDE", fake_detect_drive)
@@ -53,13 +53,19 @@ def recorded(tmp_path, monkeypatch):
         arn = create_state_machine()
         boto3.client("ssm", region_name=REGION).put_parameter(Name="/sba/write-passcode", Value="pw",
                                                               Type="SecureString")
+        boto3.client("ssm", region_name=REGION).put_parameter(
+            Name="/sba/login", Value=json.dumps({"username": "u1", "password": "p1"}), Type="SecureString")
+        boto3.client("ssm", region_name=REGION).put_parameter(Name="/sba/auth-secret", Value="s1",
+                                                              Type="SecureString")
         for k, v in {"SBA_STORAGE": "s3", "SBA_STORE": "dynamodb", "SBA_WORKFLOW": "stepfunctions",
                      "SBA_BUCKET_RAW": RAW_BUCKET, "SBA_BUCKET_PUBLIC": PUBLIC_BUCKET, "SBA_TABLE": TABLE,
                      "SBA_PIPELINE_ARN": arn, "SBA_PASSCODE_PARAM": "/sba/write-passcode",
+                     "SBA_LOGIN_PARAM": "/sba/login", "SBA_AUTH_SECRET_PARAM": "/sba/auth-secret",
                      "AWS_LAMBDA_FUNCTION_NAME": "sba-api"}.items():
             monkeypatch.setenv(k, v)
         routes._ports_cache.clear()
         config.reset_passcode_cache()
+        auth.reset_cache()
         seen: set[tuple[str, str]] = set()
 
         def hook(model, **kw):
@@ -79,6 +85,7 @@ def recorded(tmp_path, monkeypatch):
         finally:
             routes._ports_cache.clear()
             config.reset_passcode_cache()
+            auth.reset_cache()
 
 
 def _resource_with(hook):
@@ -123,6 +130,20 @@ def test_api_flow_actions(recorded):
     assert call("GET", f"/v1/drives/{did}")[0] == 200
     assert call("GET", "/v1/hazards")[0] == 200
     assert call("GET", "/v1/eval/latest")[0] == 404
+    # login (SSM /sba/login + /sba/auth-secret), the drives list/detail with the token, a pack through the API
+    st, _, out = routes.handle("POST", "/v1/auth/login", {}, {},
+                               json.dumps({"username": "u1", "password": "p1"}).encode())
+    assert st == 200
+    tok = {"authorization": "Bearer " + json.loads(out)["token"]}
+    st, _, out = routes.handle("GET", "/v1/drives", {}, tok, b"")
+    assert st == 200 and json.loads(out)["drives"][0]["drive_id"] == did
+    st, _, out = routes.handle("GET", f"/v1/drives/{did}", {}, tok, b"")
+    assert st == 200 and json.loads(out)["drive"]["drive_id"] == did  # moto runs no steps
+    st, _, _ = routes.handle("GET", "/v1/drives", {}, {}, b"")
+    assert st == 401
+    ports.storage.put_bytes("pub/packs/blr/latest.json", b"{}", "application/json")
+    assert routes.handle("GET", "/v1/packs/blr/latest.json", {}, {}, b"")[0] == 200
+    assert routes.handle("GET", "/v1/packs/blr/nope.json", {}, {}, b"")[0] == 404
     used = _iam(recorded)
     # the presign itself makes no call; the phone's PUT is authorised as s3:PutObject on the api role
     assert used | {"s3:PutObject"} == API_ACTIONS, sorted(used ^ API_ACTIONS)

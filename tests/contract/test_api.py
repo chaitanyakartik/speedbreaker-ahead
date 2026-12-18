@@ -81,7 +81,7 @@ def test_full_upload_flow(client):
     assert st["status"] == "SUCCEEDED" and [s["name"] for s in st["steps"]] == ["detect", "merge", "publish",
                                                                                  "finish"]
     assert all(s["status"] == "ok" for s in st["steps"])
-    dr = client.get(f"/v1/drives/{did}").json()
+    dr = client.get(f"/v1/drives/{did}", headers=PW).json()
     assert dr["status"] == "done" and dr["run_id"] == f"{did}-a1"
     assert dr["summary"]["detections"] == 1 and dr["summary"]["hits"] == 1 and dr["summary"]["new_hazards"] == 1
     assert dr["quality"]["level"] == 1 and dr["quality"]["gps_acc_p50"] == 5.0
@@ -139,11 +139,11 @@ def test_failed_run_and_retry(client):
     FAKE_OUTPUT.pop(did, None)  # the fake detector raises KeyError: the run fails
     assert upload(client, d[0], n_chunks=1).status_code == 202
     assert client.get(f"/v1/runs/{did}-a1").json()["status"] == "FAILED"
-    assert client.get(f"/v1/drives/{did}").json()["status"] == "failed"
+    assert client.get(f"/v1/drives/{did}", headers=PW).json()["status"] == "failed"
     FAKE_OUTPUT[did] = d[1:]
     r = client.post(f"/v1/drives/{did}/complete", json={"n_chunks": 1, "attempt": 2}, headers=PW)
     assert r.status_code == 202 and r.json()["run_id"] == f"{did}-a2"
-    assert client.get(f"/v1/drives/{did}").json()["status"] == "done"
+    assert client.get(f"/v1/drives/{did}", headers=PW).json()["status"] == "done"
 
 
 def test_stale_running_run_does_not_block(client):

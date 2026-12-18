@@ -90,8 +90,9 @@ def write_drive(ports, drive: dict, files: dict[str, bytes]) -> dict:
         ports.storage.put_bytes(key, data, ctype)
         written += 1
     pk, sk = drive_key(did)
+    # every other drive.json field is kept as is, including the optional stage / device_name (CONTRACTS §14)
     rec = {k: v for k, v in drive.items() if k not in ("status", "run_id", "summary", "quality", "error",
-                                                       "version")}
+                                                       "version", "listing")}
     created = ports.store.put({"pk": pk, "sk": sk, **rec, "status": "uploaded", "version": 1}, if_absent=True)
     return {"drive_id": did, "files_written": written, "drive_item_created": created}
 

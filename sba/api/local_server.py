@@ -18,7 +18,7 @@ mimetypes.add_type("audio/mpeg", ".mp3")
 
 app = FastAPI(title="Speed-Breaker Ahead local API", docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "PUT", "POST", "OPTIONS"],
-                   allow_headers=["content-type", "x-sba-passcode", "ngrok-skip-browser-warning"],
+                   allow_headers=["content-type", "x-sba-passcode", "authorization", "ngrok-skip-browser-warning"],
                    max_age=600)
 
 

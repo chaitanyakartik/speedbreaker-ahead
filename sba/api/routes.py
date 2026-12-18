@@ -2,8 +2,9 @@
 
 `handle(method, path, query, headers, body) -> (status, headers, body_bytes)`. `query` is a dict of str -> str,
 `headers` a dict with any case keys, `body` bytes. Errors are `{"error": {"code", "message", ...}}`.
-Writes (PUT drive, chunk url, blob PUT, complete) need `x-sba-passcode` equal to `SBA_WRITE_PASSCODE`; with that env var
-empty every write is refused.
+Writes (PUT drive, chunk url, blob PUT, complete) need `x-sba-passcode` equal to `SBA_WRITE_PASSCODE` OR a valid
+`Authorization: Bearer <token>` from `POST /v1/auth/login`; with no passcode configured and no token every write is refused.
+`GET /v1/drives` and `GET /v1/drives/{id}` need a valid Bearer token (or the write passcode: the uploader polls with it).
 
 Conventions pinned here (also in docs/LEARNINGS.md):
 - `GET /v1/hazards?bbox=minLon,minLat,maxLon,maxLat` (GeoJSON order); points are `[lon, lat]`.
@@ -14,14 +15,18 @@ Conventions pinned here (also in docs/LEARNINGS.md):
 """
 from __future__ import annotations
 
+import gzip
 import hmac
 import json
+import mimetypes
 import re
 import threading
 import time
 from pathlib import Path
 
 from sba import config
+from sba.api import auth as A
+from sba.core import drives as DV
 from sba.core.model import drive_key, hazard_key, run_key, strip_keys
 from sba.core.severity.table import advised_for
 from sba.core.trust.count import STATE_RANK, read_state
@@ -29,7 +34,7 @@ from sba.core.ulid import is_ulid
 from sba.pipeline import steps as S
 
 JSON = {"content-type": "application/json"}
-SERVER_FIELDS = ("status", "run_id", "summary", "quality", "error", "version")
+SERVER_FIELDS = ("status", "run_id", "summary", "quality", "error", "version", "listing")
 BLOB_RE = re.compile(r"^raw/([0-9A-HJKMNP-TV-Z]{26})/chunk-(\d{5})\.json\.gz$")
 MAX_BLOB_BYTES = 32 * 1024 * 1024  # a guard against a runaway client, not a measured chunk size
 
@@ -73,14 +78,38 @@ def _body_json(body: bytes) -> dict:
     return out
 
 
+def _passcode_ok(headers: dict) -> bool:
+    want = config.write_passcode()
+    got = {k.lower(): v for k, v in headers.items()}.get("x-sba-passcode", "")
+    return bool(want) and bool(got) and hmac.compare_digest(str(got).encode(), want.encode())
+
+
+def _token_user(headers: dict) -> str | None:
+    if A.bearer(headers) is None:
+        return None
+    try:
+        return A.user_from_headers(headers)
+    except A.AuthConfigError as e:
+        raise ApiError(503, "auth_not_configured", str(e)) from None
+
+
 def _require_write(headers: dict) -> None:
+    if _token_user(headers):
+        return
     want = config.write_passcode()
     if not want:
         raise ApiError(403, "writes_disabled",
-                       "writes are disabled: set SBA_WRITE_PASSCODE in .env on the laptop and restart the API")
-    got = {k.lower(): v for k, v in headers.items()}.get("x-sba-passcode", "")
-    if not hmac.compare_digest(str(got).encode(), want.encode()):
-        raise ApiError(401, "bad_passcode", "missing or wrong x-sba-passcode header")
+                       "writes are disabled: set SBA_WRITE_PASSCODE in .env on the laptop and restart the API "
+                       "(or log in and send Authorization: Bearer <token>)")
+    if not _passcode_ok(headers):
+        raise ApiError(401, "bad_passcode", "missing or wrong x-sba-passcode header (or Bearer token)")
+
+
+def _require_read(headers: dict) -> None:
+    """Drive reads: a valid Bearer token, or the write passcode (the phone's uploader polls GET /v1/drives/{id})."""
+    if _token_user(headers) or _passcode_ok(headers):
+        return
+    raise ApiError(401, "auth_required", "log in (POST /v1/auth/login) and send Authorization: Bearer <token>")
 
 
 def _drive_or_404(ports, drive_id: str) -> dict:
@@ -227,17 +256,132 @@ def complete(ports, drive_id, headers, body, **_):
     return _json(202, {"run_id": run_id, "workflow": kind, "console_url": None})
 
 
-def get_drive(ports, drive_id, **_):
+def _read_json_opt(storage, key: str):
+    """JSON at `key`, or None when it is missing (or unreadable, e.g. S3 AccessDenied for a missing key)."""
+    try:
+        if not storage.exists(key):
+            return None
+        return json.loads(storage.get_bytes(key))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _cached_listing(ports, it: dict) -> dict:
+    """`listing` (km, detection counts) for a processed drive; filled once from the derived files for drives
+    processed before the merge step wrote it, then cached on the Drive item."""
+    if isinstance(it.get("listing"), dict) or it.get("status") != "done":
+        return it
+    did = it.get("drive_id")
+    track = _read_json_opt(ports.storage, S.derived_key(did, "track.json"))
+    dets = _read_json_opt(ports.storage, S.derived_key(did, "detections.json"))
+    if track is None and dets is None:
+        return it
+    listing = DV.listing_of(track, dets)
+    try:
+        S.set_drive(ports, did, listing=listing)
+    except Exception:  # noqa: BLE001  (a read never fails because the cache write did)
+        pass
+    return {**it, "listing": listing}
+
+
+def _raw_chunks(ports, drive_id: str) -> list[dict]:
+    out = []
+    try:
+        keys = ports.storage.list(f"raw/{drive_id}/chunk-")
+    except Exception:  # noqa: BLE001
+        return out
+    for k in keys:
+        try:
+            out.append(json.loads(gzip.decompress(ports.storage.get_bytes(k))))
+        except Exception:  # noqa: BLE001
+            continue
+    return out
+
+
+def list_drives(ports, query, headers, **_):
+    _require_read(headers)
+    try:
+        limit = int(query.get("limit") or 100)
+    except ValueError:
+        raise ApiError(400, "bad_limit", "limit must be an integer") from None
+    limit = max(1, min(limit, 1000))
+    want_dev = query.get("device_id") or None
+    want_stage = query.get("stage") or None
+    if want_stage is not None and want_stage not in DV.STAGES:
+        raise ApiError(400, "bad_stage", f"stage must be one of {list(DV.STAGES)}")
+    rows = []
+    for it in ports.store.scan_prefix("DRIVE#"):
+        if it.get("sk") != "META" or not it.get("drive_id"):
+            continue
+        rows.append(DV.summary(_cached_listing(ports, it)))
+    rows.sort(key=lambda r: (r["started_at"] or 0, r["drive_id"]), reverse=True)
+    devices: dict[str, dict] = {}
+    for r in rows:  # newest first: the first non-null name seen is the device's latest
+        dv = devices.setdefault(r["device_id"], {"device_id": r["device_id"], "device_name": None, "n_drives": 0})
+        dv["n_drives"] += 1
+        if dv["device_name"] is None and r["device_name"]:
+            dv["device_name"] = r["device_name"]
+    out = [r for r in rows if (want_dev is None or r["device_id"] == want_dev)
+           and (want_stage is None or r["stage"] == want_stage)][:limit]
+    return _json(200, {"drives": out, "devices": list(devices.values())})
+
+
+def get_drive(ports, drive_id, headers, **_):
+    _require_read(headers)
     it = _drive_or_404(ports, drive_id)
+    it = _cached_listing(ports, it)
     sm = it.get("summary") or {}
     q = it.get("quality") or {}
-    return _json(200, {"drive_id": drive_id, "status": it.get("status"), "run_id": it.get("run_id"),
-                       "error": it.get("error"), "provenance": it.get("provenance"),
-                       "quality": {"rate_hz": q.get("rate_hz"), "level": q.get("level"),
-                                   "gps_acc_p50": q.get("gps_acc_p50")},
-                       "summary": {"duration_s": sm.get("duration_s"), "detections": sm.get("detections"),
-                                   "hits": sm.get("hits"), "cleans": sm.get("cleans"),
-                                   "new_hazards": sm.get("new_hazards")}})
+    raw = _read_json_opt(ports.storage, f"raw/{drive_id}/drive.json")
+    track = _read_json_opt(ports.storage, S.derived_key(drive_id, "track.json"))
+    fixes = DV.fixes_from_track(track) if track else DV.fixes_from_chunks(_raw_chunks(ports, drive_id))
+    dets = _read_json_opt(ports.storage, S.derived_key(drive_id, "detections.json"))
+    body = DV.detail(it, raw, fixes, dets if isinstance(dets, list) else [])
+    # Legacy top-level fields: the phone's uploader polls this route and reads `status` ("done") and `summary`.
+    body.update({"drive_id": drive_id, "status": it.get("status"), "run_id": it.get("run_id"),
+                 "error": it.get("error"), "provenance": it.get("provenance"),
+                 "quality": {"rate_hz": q.get("rate_hz"), "level": q.get("level"),
+                             "gps_acc_p50": q.get("gps_acc_p50")},
+                 "summary": {"duration_s": sm.get("duration_s"), "detections": sm.get("detections"),
+                             "hits": sm.get("hits"), "cleans": sm.get("cleans"),
+                             "new_hazards": sm.get("new_hazards")}})
+    return _json(200, DV.clean(body))
+
+
+def login(ports, body, **_):
+    req = _body_json(body)
+    try:
+        ok = A.check_login(req.get("username"), req.get("password"))
+        if not ok:
+            return _json(401, {"error": {"code": "bad_login", "message": "wrong username or password"}})
+        user = str(req.get("username"))
+        token, exp = A.make_token(user)
+    except A.AuthConfigError as e:
+        raise ApiError(503, "auth_not_configured", str(e)) from None
+    return _json(200, {"token": token, "user": user, "expires_at_ms": exp})
+
+
+def public_get(ports, kind, rest, **_):
+    """`GET /v1/packs/...` and `/v1/voice/...`: the public bucket's files through the API (the Amplify host rewrites
+    `/packs/<*>` here; there is no CloudFront). No auth: the same files are public."""
+    key = f"pub/{kind}/{rest}"
+    try:
+        data = ports.storage.get_bytes(key)
+    except (KeyError, ValueError, FileNotFoundError, IsADirectoryError):
+        raise ApiError(404, "not_found", f"no such file /{kind}/{rest}") from None
+    except Exception as e:  # noqa: BLE001  (S3 AccessDenied for a missing key without ListBucket)
+        code = str(getattr(e, "response", {}).get("Error", {}).get("Code", ""))
+        if code in ("AccessDenied", "403", "NoSuchKey", "404", "NotFound"):
+            raise ApiError(404, "not_found", f"no such file /{kind}/{rest}") from None
+        raise
+    name = rest.rsplit("/", 1)[-1]
+    ctype = mimetypes.guess_type(name)[0] or "application/octet-stream"
+    if name.endswith(".m4a"):
+        ctype = "audio/mp4"
+    hdrs = {"content-type": ctype}
+    if name in ("latest.json", "manifest.json"):
+        hdrs["cache-control"] = "no-cache"
+    return 200, hdrs, data
 
 
 def get_run(ports, run_id, **_):
@@ -328,6 +472,9 @@ ROUTES = [
     ("POST", re.compile(r"^/v1/drives/(?P<drive_id>[^/]+)/chunks/(?P<seq>\d{1,5})/url$"), chunk_url),
     ("POST", re.compile(r"^/v1/drives/(?P<drive_id>[^/]+)/complete$"), complete),
     ("GET", re.compile(r"^/v1/drives/(?P<drive_id>[^/]+)$"), get_drive),
+    ("GET", re.compile(r"^/v1/drives$"), list_drives),
+    ("POST", re.compile(r"^/v1/auth/login$"), login),
+    ("GET", re.compile(r"^/v1/(?P<kind>packs|voice)/(?P<rest>.+)$"), public_get),
     ("PUT", re.compile(r"^/v1/_blob/(?P<key>.+)$"), put_blob),
     ("GET", re.compile(r"^/v1/runs/(?P<run_id>[^/]+)$"), get_run),
     ("GET", re.compile(r"^/v1/hazards$"), list_hazards),
