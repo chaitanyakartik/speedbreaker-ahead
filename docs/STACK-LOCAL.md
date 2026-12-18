@@ -211,6 +211,13 @@ flowchart LR
 - **Desk demo and Replay "Hear it":** the same `warner` fed by a recorded GPS track instead of the live one.
 - **Debug overlay** (`/debug` and a corner pill): measured motion rate, GPS accuracy, pack version and age, clips loaded,
   online/offline, queued chunks.
+- **Themes and shared components** (`web/src/theme/`, `web/src/components/`): three switchable looks from the design
+  drafts (`docs/design-drafts/`): `cockpit`, `vivid`, `sign`. `setTheme(id)` stores the choice in localStorage `sba.theme`
+  and sets `data-theme` plus the `--sba-*` CSS variables on `<html>`. `LiveMap` takes its base map from `lib/mapstyle.ts`:
+  Amazon Location Maps v2 (cockpit Monochrome Dark, vivid Standard Dark, sign Standard Light) when `VITE_LOCATION_KEY`
+  and `VITE_LOCATION_REGION` are set at build time, otherwise OSM raster tiles painted like the draft, with the OSM
+  attribution. Fonts are self-hosted in `web/public/fonts/` (SIL OFL, `LICENSES.md` there). `/gallery` shows every
+  component with fake data.
 - **Export drive:** downloads the raw chunks as one `.sba.zip`; `make import-drive ZIP=…` ingests it. This covers the
   per-origin storage trap (§6), and it is **how Friday's drives reach the laptop** (Export → AirDrop → import), so the
   tunnel is off the drive critical path.
@@ -479,7 +486,8 @@ SBA_POLLY_VOICE=Kajal  SBA_POLLY_ENGINE=neural
 # SBA_VOICE_ARN=  SBA_GEOFENCE_COLLECTION=sba-hazards     (Tier 2 / Tier 3)
 # web, build time
 VITE_API_BASE=/v1  VITE_MAP_PROVIDER=osm
-# VITE_LOCATION_KEY=  VITE_PMTILES_URL=/tiles/blr.pmtiles   (optional / Tier 2)
+# VITE_LOCATION_KEY=  VITE_LOCATION_REGION=ap-south-1   (optional: Amazon Location base map; else OSM)
+# VITE_PMTILES_URL=/tiles/blr.pmtiles   (Tier 2)
 ```
 **Valid combinations.** On the laptop any mix works (the local API can read S3 and write DynamoDB, which is how
 `make process` and `make rebuild` run against AWS). **Inside Lambda** there is no lasting disk or process, so `config.py`

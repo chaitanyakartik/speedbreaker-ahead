@@ -7,11 +7,18 @@ STACK-LOCAL §13).
 | package | licence | use |
 |---|---|---|
 | Preact | MIT | UI |
-| MapLibre GL JS | BSD-3-Clause | the Map page |
+| MapLibre GL JS | BSD-3-Clause | the Map page, LiveMap |
 | fflate | MIT | zipping an exported drive on the phone |
 | Vite, @preact/preset-vite | MIT | build |
 | TypeScript | Apache-2.0 | build |
 | Vitest | MIT | tests |
+
+## Fonts (`web/public/fonts/`, self-hosted; see `LICENSES.md` there)
+| font | licence | use |
+|---|---|---|
+| Sofia Sans Condensed, Sofia Sans Extra Condensed (Lettersoup) | SIL OFL 1.1 | the `cockpit` theme |
+| Baloo 2 (Ek Type) | SIL OFL 1.1 | the `vivid` theme |
+| Overpass | SIL OFL 1.1 | the `sign` theme |
 
 ## Code: Python (`pyproject.toml`)
 | package | licence | use |
