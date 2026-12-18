@@ -1,5 +1,13 @@
 # Morning brief, 2026-12-19
 
+> **Update 19 Dec, early morning: DEPLOYED.** Backend (SbaCompute) and the web app are live on the link below. Checked on
+> the live link: login works (wrong password 401, no token 401), the login token passes through the Amplify proxy,
+> `/packs/blr/latest.json` 200, your 4 laptop drives were pushed and every Step Functions run SUCCEEDED, Home lists them,
+> and the bus drive opens on the Amazon Location map in a real Chrome at phone size. SbaMaps (narrower map-key website
+> list) was refused by AWS; the old key keeps working. Known issue: the drive map gets cluttered when zoomed out on a
+> drive with many live events (111 on the bus drive). Sections 2-4 below were written before the deploy.
+
+
 **Read this first:** the AWS link still runs the old version. Tonight's login, themes, past drives and the fixes below
 are all built, tested and committed on branch `calib-live`, but they are not deployed. That takes the commands in
 section 4, in that order. Until you run them, the link shows the old app.
