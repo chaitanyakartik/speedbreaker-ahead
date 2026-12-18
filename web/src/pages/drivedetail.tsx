@@ -93,9 +93,9 @@ export function DriveDetailPage() {
             <dt>Drive id</dt><dd class="mono" style="font-size:13px">{s!.drive_id}</dd>
             {s!.simulated && <><dt>Data</dt><dd><span class="label-sim">SIMULATED</span></dd></>}
           </dl>
-          {local && <div class="app-card"><h3 class="app-h3">Still on this phone</h3><ExportPanel driveId={id} /></div>}
         </>
       )}
+      {local && <div class="app-card"><h3 class="app-h3">Still on this phone</h3><ExportPanel driveId={id} /></div>}
     </main>
   );
 }

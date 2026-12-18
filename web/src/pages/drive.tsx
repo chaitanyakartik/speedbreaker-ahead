@@ -11,7 +11,7 @@ import { createWarner, fmtDistance, type Fix, type Screen, type Utterance, type 
 import { onGpsFix, startGps, stopGps } from '../lib/gps';
 import { requestMotionPermission } from '../lib/sensors';
 import { crash } from '../lib/crashsession';
-import type { GpsFix } from '../lib/recorder';
+import { recorder, useRecorder, type GpsFix } from '../lib/recorder';
 import { StageTag } from '../components/StageTag';
 import { PageHead, loadPrefs } from './ui';
 
@@ -81,6 +81,7 @@ type Phase = 'idle' | 'starting' | 'on' | 'nopack';
 
 export function Drive() {
   const st = useStatus();
+  const rec = useRecorder();
   const [phase, setPhase] = useState<Phase>('idle');
   const [screen, setScreen] = useState<Screen | null>(null);
   const [pack, setPack] = useState<Pack | null>(() => cachedPack());
@@ -88,6 +89,7 @@ export function Drive() {
   const [, tick] = useState(0);
   const warner = useRef<Warner | null>(null);
   const gpsUnsub = useRef<(() => void) | null>(null);
+  const started = useRef(false); // this page turned GPS + crash detection on (never touch a recording's)
   const lock = useRef<WakeLockSentinel | null>(null);
   const holdTimer = useRef<number | null>(null);
   const held = useRef(false);
@@ -127,6 +129,7 @@ export function Drive() {
   function start() {
     unlockAudio(); // 1. synchronously, inside the tap, before any await (iOS)
     requestWakeLock(); // 2. no await before it
+    started.current = true;
     void requestMotionPermission(); // 3. motion (iOS asks inside the tap) for crash detection
     if ('geolocation' in navigator) { // 4. the shared GPS watch (gps.ts), so the crash alert has a position too
       if (!gpsUnsub.current) gpsUnsub.current = onGpsFix(onGps);
@@ -152,14 +155,16 @@ export function Drive() {
   function stop() {
     startGen.current++;
     gpsUnsub.current?.(); gpsUnsub.current = null;
-    stopGps();
-    if (crash.enabled) crash.disable();
+    // Only undo what Start did, and never under a drive that /record or /live is recording (shared GPS watch + crash).
+    const mine = started.current && !recorder.active;
+    if (mine) { stopGps(); if (crash.enabled) crash.disable(); }
+    started.current = false;
     warner.current = null;
     stopAll();
     lock.current?.release().catch(() => {});
     lock.current = null;
     setScreen(null);
-    setStatus({ speedKmh: null, gpsAccM: null }); // no GPS watch while idle: a stale speed would keep the F10 lock on
+    if (mine) setStatus({ speedKmh: null, gpsAccM: null }); // no GPS watch while idle: a stale speed would keep the F10 lock on
     setPhase('idle');
   }
 
@@ -189,6 +194,12 @@ export function Drive() {
     ...(muted > 0 ? [`MUTED ${Math.ceil(muted / 1000)} s`] : []),
   ].join(' · ');
 
+  if ((phase === 'idle' || phase === 'nopack') && rec.active) {
+    return (
+      <main class="app" data-testid="warn-busy"><PageHead back="/" title="Warn" />
+        <div class="app-card">A drive is recording. Stop it on its own screen first: <a href={rec.drive?.stage === 'map' ? '/live' : '/record'}>back to the drive</a>.</div></main>
+    );
+  }
   if (phase === 'idle' || phase === 'nopack') {
     return (
       <main class="app" data-testid="warn-setup">

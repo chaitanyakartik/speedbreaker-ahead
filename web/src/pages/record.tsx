@@ -207,6 +207,12 @@ export function Record() {
     return out;
   }, [labels.length, labels[labels.length - 1], lv.events[0]?.id, lv.events.length]);
 
+  // a live-map drive is recording: send the user back to /live instead of showing the survey pad on it
+  if (rec.active && rec.drive?.stage === 'map') {
+    return <main class="app record"><PageHead back="/" title="Survey" />
+      <div class="app-card">A live-map drive is recording. Stop it on the <a href="/live">Live map</a> first.</div></main>;
+  }
+
   // ---------- setup / summary ----------
   if (!rec.active) {
     return (
@@ -377,7 +383,7 @@ function LabelPad({ labels, onLabel, onUndo, onStop, stopping }:
     );
   };
   return (
-    <div class="svy-pad lpad">
+    <div class="svy-pad">
       <div class="svy-row">{RoadBtn({ k: "road_good" })}{RoadBtn({ k: "road_bad" })}</div>
       <div class="svy-row">
         <button type="button" class="svy-btn svy-haz svy-haz--breaker" onClick={() => onLabel('breaker')} data-testid="pad-breaker">

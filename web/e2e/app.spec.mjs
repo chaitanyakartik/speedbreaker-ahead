@@ -112,6 +112,16 @@ async function runTheme(browser, theme) {
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await shot(page, theme, 'survey-below', 300);
     await page.evaluate(() => window.scrollTo(0, 0));
+    // visiting Warn mid-survey must not stop the shared GPS watch (it shows "a drive is recording" instead)
+    const fixesOf = async () => Number(((await page.getByTestId('chip-samples').textContent()).match(/(\d+) fixes/) || [0, 0])[1]);
+    const f0 = await fixesOf();
+    await page.evaluate(() => { history.pushState(null, '', '/drive'); dispatchEvent(new PopStateEvent('popstate')); });
+    await page.getByTestId('warn-busy').waitFor({ timeout: 5000 });
+    await page.goBack();
+    await page.getByTestId('timer').waitFor();
+    await car.drive(3, KMH);
+    const f1 = await fixesOf();
+    check(f1 > f0, `[${theme}] GPS keeps recording after a visit to Warn mid-survey (${f0} -> ${f1} fixes)`);
     await car.park();
     await hold(page, 'stop');
     await page.getByTestId('summary').waitFor({ timeout: 60_000 });
