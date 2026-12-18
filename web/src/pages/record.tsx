@@ -14,13 +14,14 @@ import { live } from '../lib/livesession';
 import { CalibratePanel, LiveFeed, LiveLast } from './livefeed';
 
 const PREFS_KEY = 'sba.record.prefs.v1';
-interface Prefs { vehicle: VehicleClass; mount: Mount; startOnRoute: boolean }
+// GPS privacy trim is OFF by default (owner, 2026-12-18): startOnRoute = !trimGps. Old saved startOnRoute is ignored.
+interface Prefs { vehicle: VehicleClass; mount: Mount; trimGps: boolean; startOnRoute: boolean }
 function loadPrefs(): Prefs {
   try {
     const p = JSON.parse(localStorage.getItem(PREFS_KEY) ?? 'null');
-    if (p && p.vehicle && p.mount) return { vehicle: p.vehicle, mount: p.mount, startOnRoute: !!p.startOnRoute };
+    if (p && p.vehicle && p.mount) { const trimGps = p.trimGps === true; return { vehicle: p.vehicle, mount: p.mount, trimGps, startOnRoute: !trimGps }; }
   } catch { /* none */ }
-  return { vehicle: 'car', mount: 'rigid', startOnRoute: false };
+  return { vehicle: 'car', mount: 'rigid', trimGps: false, startOnRoute: true };
 }
 function savePrefs(p: Prefs) { try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch { /* private mode */ } }
 
@@ -263,11 +264,11 @@ export function Record() {
               <Seg label="Mount" value={prefs.mount} disabled={locked} onChange={(v) => setPrefs({ mount: v })}
                 options={[['rigid', 'Rigid mount'], ['seat', 'Seat'], ['hand', 'Hand'], ['unknown', 'Unknown']]} />
               <label class="toggle">
-                <input type="checkbox" checked={prefs.startOnRoute} disabled={locked}
-                  onChange={(e) => setPrefs({ startOnRoute: (e.target as HTMLInputElement).checked })} />
-                <span>Start is on the test route <span class="dim small">(keeps GPS near start and end; laps only)</span></span>
+                <input type="checkbox" checked={prefs.trimGps} disabled={locked}
+                  onChange={(e) => { const trimGps = (e.target as HTMLInputElement).checked; setPrefs({ trimGps, startOnRoute: !trimGps }); }} />
+                <span>Hide GPS near start and end <span class="dim small">(privacy, off for testing)</span></span>
               </label>
-              {!prefs.startOnRoute && <p class="dim small">GPS within 300 m of where the drive starts and ends is removed at Stop.</p>}
+              {prefs.trimGps && <p class="dim small">GPS within 300 m of where the drive starts and ends is removed at Stop.</p>}
             </div>
             <PreStartCalibrate prefs={prefs} />
             {!window.isSecureContext && <p class="err">Not a secure page: open the https:// link. Motion data needs HTTPS.</p>}
