@@ -84,3 +84,7 @@
 @media (prefers-reduced-motion: reduce) {
   .sba-mark__ping, .sba-mark .sba-hz, .sba-livemap__recenter { animation: none !important; }
 }
+
+/* offline-detector marks (drive detail): a dashed ring around a smaller icon, to the right of the road */
+.sba-mark--detection { padding: 3px; border-radius: 50%; border: 2px dashed var(--sba-text); background: color-mix(in srgb, var(--sba-bg) 70%, transparent); }
+.sba-mark--detection .sba-mark__sev { display: none; }

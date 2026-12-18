@@ -29,7 +29,12 @@ export function DriveDetailPage() {
 
   useEffect(() => {
     let live = true;
-    getDrive(id).then((r) => { if (live) setD(r); }, (e) => { if (live && !(e instanceof AuthRequiredError)) setErr((e as Error).message); });
+    getDrive(id).then((r) => { if (live) setD(r); }, (e) => {
+      if (!live || e instanceof AuthRequiredError) return;
+      const m = (e as Error)?.message || String(e);
+      setErr(e instanceof TypeError || /failed to fetch|networkerror|abort/i.test(m)
+        ? 'Offline or the server is unreachable. Try again when you have signal.' : `Could not load this drive (${m}).`);
+    });
     getLocalDrive(id).then((r) => { if (live) setLocal(!!r); }, () => {});
     return () => { live = false; };
   }, [id]);
@@ -56,7 +61,12 @@ export function DriveDetailPage() {
       <PageHead back="/" title={s ? new Date(s.started_at ?? 0).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Drive'}
         sub={s && <><StageTag stage={s.stage} /><span class="app-pill" data-s={s.status}>{statusWord(s.status)}</span>
           <span>{s.device_name || `Phone ${shortDeviceId(s.device_id)}`}</span></>} />
-      {err && <p class="app-err">Could not load this drive: {err}</p>}
+      {err && (
+        <div class="app-errbox" role="alert">
+          <p class="app-err">{err}</p>
+          <button type="button" class="app-btn app-btn--wide" onClick={() => location.reload()}>Retry</button>
+        </div>
+      )}
       {!d && !err && <p class="app-note">Loading…</p>}
       {d && (
         <>
@@ -70,8 +80,9 @@ export function DriveDetailPage() {
           <div class="dd-legend" role="group" aria-label="Show on map">
             <span class="app-chip is-on" aria-hidden="true"><span class="dd-trackkey" />Track</span>
             {([['label', 'Your taps', 'hollow'], ['live', 'Live detector', 'filled'], ['detection', 'Offline detector', 'filled']] as const).map(([src, txt, v]) => (
-              <button type="button" class={`app-chip${show[src] ? ' is-on' : ''}`} aria-pressed={show[src]} onClick={() => setShow({ ...show, [src]: !show[src] })} data-testid={`dd-src-${src}`}>
-                <HazardIcon kind={src === 'detection' ? 'bump' : 'breaker'} variant={v} size={t === 'sign' ? 22 : 18} theme={t} />{txt}<small>{n(src)}</small>
+              <button type="button" class={`app-chip dd-src${show[src] ? ' is-on' : ''}`} aria-pressed={show[src]} onClick={() => setShow({ ...show, [src]: !show[src] })} data-testid={`dd-src-${src}`}>
+                {/* the same icon + treatment the map uses for this source */}
+                <span class={`dd-key sba-mark--${src}`}><HazardIcon kind="breaker" variant={v} size={src === 'detection' ? 14 : t === 'sign' ? 22 : 18} theme={t} /></span>{txt}<small>{n(src)}</small>
               </button>
             ))}
           </div>
@@ -89,7 +100,7 @@ export function DriveDetailPage() {
           )}
           <dl class="dd-kv app-card">
             <dt>Vehicle</dt><dd>{typeof s!.vehicle === 'string' ? s!.vehicle : (s!.vehicle as { class?: string } | null)?.class ?? '—'}{s!.mount ? ` · ${s!.mount}` : ''}</dd>
-            <dt>Phone</dt><dd>{s!.device_name ?? '—'} <span class="app-note">({shortDeviceId(s!.device_id)})</span></dd>
+            <dt>Phone</dt><dd>{s!.device_name ?? 'Unnamed phone'} <span class="app-note">({shortDeviceId(s!.device_id)})</span></dd>
             <dt>Drive id</dt><dd class="mono" style="font-size:13px">{s!.drive_id}</dd>
             {s!.simulated && <><dt>Data</dt><dd><span class="label-sim">SIMULATED</span></dd></>}
           </dl>

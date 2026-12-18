@@ -104,13 +104,15 @@ function MarkEl({ m, t, fresh, passed }: { m: MapMark; t: ThemeId; fresh: boolea
   }
   // grade drives the size, as in the drafts (cockpit disc 34/38/44, vivid token 30/38/46, sign triangle 34/40/48)
   const sizes: Record<ThemeId, [number, number, number]> = { cockpit: [34, 38, 44], vivid: [30, 38, 46], sign: [34, 40, 48] };
-  const size = hollow ? (t === 'sign' ? 32 : 30) : sizes[t][(g ?? 2) - 1];
+  // offline-detector marks (drive detail) are smaller, inside a dashed ring, beside the live ones: never mistaken for them
+  const det = m.source === 'detection';
+  const size = hollow ? (t === 'sign' ? 32 : 30) : det ? (t === 'sign' ? 26 : 24) : sizes[t][(g ?? 2) - 1];
   return (
     <div class={cls} data-theme={t}>
       {fresh && <span class="sba-mark__ping" />}
       <HazardIcon kind={m.kind} theme={t} size={size} variant={hollow ? 'hollow' : 'filled'} />
       {!hollow && g ? <Severity grade={g} theme={t} size={t === 'sign' ? size / 42 : 1} class="sba-mark__sev" /> : null}
-      {t === 'cockpit' && !hollow && <span class="sba-mark__stem" />}
+      {t === 'cockpit' && !hollow && !det && <span class="sba-mark__stem" />}
     </div>
   );
 }
@@ -317,8 +319,8 @@ export function LiveMap(props: LiveMapProps) {
       // passenger taps sit beside the road, detector/live marks on it (all three drafts)
       const chip = t === 'vivid' && m.kind === 'rough' && m.source !== 'label';
       const passed = isPassed(m, fix, heading);
-      const offset: [number, number] = m.source === 'label' ? [-26, 0] : chip ? [18, 0] : [0, 0];
-      const anchor = chip ? 'left' : t === 'cockpit' && m.source !== 'label' && m.kind !== 'bump' && !passed ? 'bottom' : 'center';
+      const offset: [number, number] = m.source === 'label' ? [-26, 0] : m.source === 'detection' ? [24, 0] : chip ? [18, 0] : [0, 0];
+      const anchor = chip ? 'left' : t === 'cockpit' && m.source === 'live' && m.kind !== 'bump' && !passed ? 'bottom' : 'center';
       const pos = `${m.lon},${m.lat}`, off = offset.join(',');
       const have = marksRef.current.get(m.id);
       if (have && have.anchor === anchor) {

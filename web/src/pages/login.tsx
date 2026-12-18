@@ -4,6 +4,8 @@
 import { useState } from 'preact/hooks';
 import { navigate } from '../app';
 import { login, useAuth } from '../lib/auth';
+import { HazardIcon } from '../components/icons';
+import { useTheme } from '../theme/theme';
 
 
 /** Where to go after login: the ?next= page when it is a same-site path, else home. */
@@ -14,6 +16,7 @@ function nextPath(): string {
 
 export function Login() {
   const { loggedIn, session, logout } = useAuth();
+  const t = useTheme();
   const [user, setUser] = useState('');
   const [pass, setPass] = useState('');
   const [busy, setBusy] = useState(false);
@@ -31,6 +34,7 @@ export function Login() {
   return (
     <main class="app" style="max-width:440px" data-testid="login">
       <header class="app-head" style="margin-top:8dvh">
+        <div class="app-loginmark" aria-hidden="true"><HazardIcon kind="breaker" variant="filled" size={56} theme={t} /></div>
         <h1 class="app-h1">Speed-Breaker Ahead</h1>
         <p class="app-sub">Log in with the team account to record, upload and see past drives.</p>
       </header>
@@ -46,11 +50,11 @@ export function Login() {
       {!loggedIn && (
         <form class="app-card" onSubmit={submit} data-testid="login-form">
           <label class="app-label" for="sba-user">Username</label>
-          <input id="sba-user" class="app-input" name="username" autocomplete="username" autocapitalize="none" spellcheck={false} value={user}
+          <input id="sba-user" class="app-input" name="username" autocomplete="username" autocapitalize="none" spellcheck={false} enterKeyHint="next" value={user}
             onInput={(e) => setUser((e.target as HTMLInputElement).value)} data-testid="login-user" />
           <div style="height:14px" />
           <label class="app-label" for="sba-pass">Password</label>
-          <input id="sba-pass" class="app-input" name="password" type="password" autocomplete="current-password" value={pass}
+          <input id="sba-pass" class="app-input" name="password" type="password" autocomplete="current-password" enterKeyHint="go" value={pass}
             onInput={(e) => setPass((e.target as HTMLInputElement).value)} data-testid="login-pass" />
           {err && <p class="app-err" role="alert" data-testid="login-error">{err}</p>}
           <button type="submit" class="app-btn app-btn--primary app-btn--wide" style="margin-top:18px" disabled={busy || !user.trim() || !pass}

@@ -15,7 +15,7 @@ import { HazardIcon } from '../components/icons';
 import { controlsLocked, useStatus } from '../lib/status';
 import { recorder, useRecorder } from '../lib/recorder';
 import { motionNeedsPermission, motionSupported, requestMotionPermission, type MotionPermission } from '../lib/sensors';
-import { gpsSupported, startGps, stopGps } from '../lib/gps';
+import { gpsState, gpsSupported, startGps, stopGps } from '../lib/gps';
 import { NO_WAKELOCK_FIX, releaseWakeLock, requestWakeLock } from '../lib/wakelock';
 import { live, useLive } from '../lib/livesession';
 import { crash } from '../lib/crashsession';
@@ -173,6 +173,7 @@ export function LivePage() {
       <div class="scr-banners">
         {denied && <div class="scr-banner">Motion access is off for this site. Reopen the link and allow it.</div>}
         {!denied && noMotion && <div class="scr-banner" data-testid="no-motion">No motion data is arriving.</div>}
+        {gpsState.error?.code === 1 && <div class="scr-banner" data-testid="gps-denied">Location is off for this site. Allow it in Chrome: lock icon › Permissions › Location.</div>}
         {rec.lastError && <div class="scr-banner">Saving problem: {rec.lastError}</div>}
         {(st.wakeLock === 'unsupported' || st.wakeLock === 'lost') && <div class="scr-banner warn" title={NO_WAKELOCK_FIX}>Screen may sleep</div>}
       </div>
@@ -186,8 +187,9 @@ export function LivePage() {
           </div>
           <SpeedReadout />
           <div class="scr-flank right">
-            <span class="scr-flank__label">Bumps</span>
-            <span class="scr-count"><HazardIcon kind="bump" size={26} /><b>{counts.bump + counts.pothole + counts.rough}</b></span>
+            <span class="scr-flank__label">Other</span>
+            {/* draft 1: the second class is violet, never the breaker amber */}
+            <span class="scr-count scr-count--other"><HazardIcon kind="pothole" size={26} /><b>{counts.bump + counts.pothole + counts.rough}</b></span>
           </div>
         </div>
       )}

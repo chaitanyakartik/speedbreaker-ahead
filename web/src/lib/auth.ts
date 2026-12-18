@@ -70,7 +70,7 @@ function errorText(body: unknown, status: number): string {
   const e = (body as { error?: unknown } | null)?.error;
   if (typeof e === 'string' && e) return e;
   if (e && typeof e === 'object' && typeof (e as { message?: unknown }).message === 'string') return (e as { message: string }).message;
-  return status === 401 ? 'wrong username or password' : `HTTP ${status}`;
+  return status === 401 ? 'Wrong username or password.' : `HTTP ${status}`;
 }
 
 export async function login(username: string, password: string,
@@ -84,11 +84,11 @@ export async function login(username: string, password: string,
       cache: 'no-store',
     });
   } catch {
-    return { ok: false, status: 0, error: 'network error: check the connection' };
+    return { ok: false, status: 0, error: 'No connection to the server. Check your signal and try again.' };
   }
   let body: unknown = null;
   try { body = await r.json(); } catch { body = null; }
-  if (!r.ok) return { ok: false, status: r.status, error: r.status === 401 ? 'wrong username or password' : errorText(body, r.status) };
+  if (!r.ok) return { ok: false, status: r.status, error: r.status === 401 ? 'Wrong username or password.' : errorText(body, r.status) };
   const b = body as Partial<Session> | null;
   if (!b || typeof b.token !== 'string' || !b.token || typeof b.expires_at_ms !== 'number') {
     return { ok: false, status: r.status, error: 'the server answered without a token' };

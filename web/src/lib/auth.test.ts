@@ -38,7 +38,7 @@ describe('auth', () => {
 
   it('401 -> error text, nothing stored', async () => {
     const r = await login('u', 'bad', async () => json(401, { error: 'invalid credentials' }));
-    expect(r).toEqual({ ok: false, status: 401, error: 'wrong username or password' });
+    expect(r).toEqual({ ok: false, status: 401, error: 'Wrong username or password.' });
     expect(isLoggedIn()).toBe(false);
     expect(authHeader()).toEqual({});
   });

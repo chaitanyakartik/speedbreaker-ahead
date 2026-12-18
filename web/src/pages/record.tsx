@@ -293,6 +293,7 @@ export function Record() {
                 Recording paused {gapS} s (screen off or app switched). Keep this page open.
               </p>
             )}
+            {gpsState.error?.code === 1 && <p class="banner bad" data-testid="gps-denied">Location is off for this site: allow it in Chrome site settings.</p>}
             {rec.lastError && <p class="banner bad">Saving problem: {rec.lastError}</p>}
             {(st.wakeLock === 'unsupported' || st.wakeLock === 'lost') && <p class="banner warn" title={NO_WAKELOCK_FIX}>Screen may sleep</p>}
           </div>
@@ -346,6 +347,11 @@ function labelText(t: LabelType, v?: number): string {
   return t === 'breaker' ? 'Speed breaker' : t === 'pothole' ? 'Pothole' : t === 'road_good' ? 'Good road started'
     : t === 'road_bad' ? 'Bad road started' : t === 'road_end' ? 'Road stretch ended' : `Rating ${v}`;
 }
+/** Short form for the Undo line (the full one is cut off on a phone). */
+function shortLabel(t: LabelType, v?: number): string {
+  return t === 'breaker' ? 'Breaker' : t === 'pothole' ? 'Pothole' : t === 'road_good' ? 'Good road'
+    : t === 'road_bad' ? 'Bad road' : t === 'road_end' ? 'Stretch end' : `Rating ${v}`;
+}
 /** The open road stretch, from the last road_* label (so Undo just works). */
 function roadState(labels: Lbl[]): { type: 'road_good' | 'road_bad'; since: number } | null {
   for (let i = labels.length - 1; i >= 0; i--) {
@@ -369,7 +375,7 @@ function LabelPad({ labels, onLabel, onUndo, onStop, stopping }:
   const n = (k: LabelType) => labels.filter((l) => l.type === k).length;
   const last = [...labels].reverse().find((l) => l.type !== 'road_end');
   const lastAgo = last ? Math.max(0, Math.round((performance.now() - last.t_mono_ms) / 1000)) : null;
-  const hazIc = t === 'sign' ? 104 : t === 'vivid' ? 72 : 84;
+  const hazIc = t === 'sign' ? 104 : t === 'vivid' ? 92 : 84;
   const RoadBtn = ({ k }: { k: 'road_good' | 'road_bad' }) => {
     const on = road?.type === k;
     const good = k === 'road_good';
@@ -400,10 +406,10 @@ function LabelPad({ labels, onLabel, onUndo, onStop, stopping }:
       <div class="svy-foot">
         <button type="button" class="svy-btn svy-undo" onClick={onUndo} data-testid="pad-undo">
           <UiIcon name="undo" size={26} theme={t} />
-          <span><b>Undo</b><small>{last ? `${labelText(last.type, last.value)} · ${lastAgo} s ago` : 'Nothing yet'}</small></span>
+          <span><b>Undo</b><small>{last ? `${shortLabel(last.type, last.value)} · ${lastAgo} s ago` : 'Nothing yet'}</small></span>
         </button>
         <div data-testid="stop" style="display:flex;min-height:0">
-          <HoldButton onHold={onStop} disabled={stopping} compact label={stopping ? 'Saving…' : undefined} hint={null} />
+          <HoldButton onHold={onStop} disabled={stopping} compact label={stopping ? 'Saving…' : 'Hold 2 s to stop'} hint={null} />
         </div>
       </div>
     </div>

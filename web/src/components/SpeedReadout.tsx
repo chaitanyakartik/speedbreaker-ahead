@@ -20,7 +20,17 @@ export function SpeedReadout({ kmh, compact = false, scaleMax = 80, theme }: Spe
   const ok = v != null && Number.isFinite(v);
   const txt = ok ? String(Math.max(0, Math.round(v as number))) : '–';
   const label = ok ? `Speed ${txt} kilometres per hour` : 'Speed unknown';
-  const cls = `sba-speed${compact ? ' sba-speed--compact' : ''}`;
+  // No position fix at all yet (live status, not an override): say so in words, not a dash.
+  const noGps = kmh === undefined && !ok && st.gpsAccM == null;
+  const cls = `sba-speed${compact ? ' sba-speed--compact' : ''}${noGps ? ' sba-speed--nogps' : ''}`;
+  if (noGps) {
+    return (
+      <div class={cls} data-theme={t} role="status" aria-label="No GPS fix yet" data-testid="speed-nogps">
+        <b class="sba-speed__num">No GPS</b>
+        {!compact && <span class="sba-speed__unit">{t === 'sign' ? 'Waiting' : 'Waiting for location…'}</span>}
+      </div>
+    );
+  }
   if (t === 'cockpit' && !compact) {
     const frac = ok ? Math.max(0, Math.min(1, (v as number) / scaleMax)) : 0;
     return (

@@ -321,3 +321,13 @@ html[data-theme=sign] ::selection { background: var(--sba-kerb); }
 @media (prefers-reduced-motion: reduce) {
   .sba-toast, .sba-crash__bg, .sba-crash__ring .arc { animation: none !important; transition: none !important; }
 }
+
+/* no GPS fix yet: the words replace the numeral, at a size that still reads at arm's length */
+.sba-speed--nogps .sba-speed__num { font-size: 56px !important; font-weight: 800 !important; letter-spacing: -.01em !important; color: var(--sba-text-2); text-shadow: none !important; padding-top: 0 !important; }
+.sba-speed--nogps .sba-speed__unit { letter-spacing: .04em !important; text-transform: none !important; }
+.sba-speed--nogps[data-theme=cockpit] { padding-bottom: 0; line-height: 1; }
+.sba-speed--nogps[data-theme=vivid] { flex-direction: column; align-items: flex-start; }
+.sba-speed--nogps[data-theme=sign] .sba-speed__num { font-size: 27px !important; font-weight: 900 !important; text-align: center; line-height: 1; margin-top: 0; }
+.sba-speed--nogps[data-theme=sign] .sba-speed__unit { font-size: 12px; }
+.sba-speed--compact.sba-speed--nogps .sba-speed__num { font-size: 18px !important; }
+.sba-speed--compact.sba-speed--nogps[data-theme=sign] .sba-speed__num { font-size: 15px !important; }
