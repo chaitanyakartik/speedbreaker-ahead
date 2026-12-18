@@ -2,6 +2,7 @@
 from aws_cdk import CfnOutput, Duration, Fn, Stack
 from aws_cdk import aws_cloudfront as cf
 from aws_cdk import aws_cloudfront_origins as origins
+from aws_cdk import aws_location as location
 from aws_cdk import aws_s3 as s3
 from constructs import Construct
 
@@ -47,3 +48,17 @@ class WebStack(Stack):
             price_class=cf.PriceClass.PRICE_CLASS_200,
         )
         CfnOutput(self, "CloudFrontDomain", value=self.distribution.distribution_domain_name)
+
+        # Amazon Location Service Maps (v2, API key): tiles + style only, only from our own pages (owner 2026-12-18).
+        # The key value is public by design (it ships in the web bundle); the referer + action restrictions are the guard.
+        # Fetch it with: aws location describe-key --key-name sba-maps --query Key --output text
+        location.CfnAPIKey(
+            self, "MapsKey", key_name="sba-maps", no_expiry=True,
+            description="Speed-Breaker Ahead web map tiles",
+            restrictions=location.CfnAPIKey.ApiKeyRestrictionsProperty(
+                allow_actions=["geo-maps:GetTile", "geo-maps:GetStaticMap"],
+                allow_resources=[f"arn:aws:geo-maps:{self.region}::provider/default"],
+                allow_referers=[f"https://{self.distribution.distribution_domain_name}/*",
+                                "https://*.ngrok-free.app/*", "http://localhost:*/*", "http://127.0.0.1:*/*"]),
+        )
+        CfnOutput(self, "MapsKeyName", value="sba-maps")
