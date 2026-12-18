@@ -331,3 +331,4 @@ html[data-theme=sign] ::selection { background: var(--sba-kerb); }
 .sba-speed--nogps[data-theme=sign] .sba-speed__unit { font-size: 12px; }
 .sba-speed--compact.sba-speed--nogps .sba-speed__num { font-size: 18px !important; }
 .sba-speed--compact.sba-speed--nogps[data-theme=sign] .sba-speed__num { font-size: 15px !important; }
+.sba-speed--nogps[data-theme=vivid] .sba-speed__unit { font-size: 15px; }

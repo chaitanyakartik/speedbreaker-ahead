@@ -1,8 +1,8 @@
 # Morning brief, 2026-12-19
 
 **Read this first:** the AWS link still runs the old version. Tonight's login, themes, past drives and the fixes below
-are all built, tested and committed on branch `calib-live`, but they are not deployed. That takes the three commands in
-section 4, in that order (about 10 minutes). Until you run them, the link shows the old app.
+are all built, tested and committed on branch `calib-live`, but they are not deployed. That takes the commands in
+section 4, in that order. Until you run them, the link shows the old app.
 
 ## 1. The link and the login
 - Link: https://main.d1ffa2n9l81sv7.amplifyapp.com (open it in Chrome on the phone).
@@ -40,7 +40,7 @@ On the laptop, with tonight's code (none of this is on AWS yet):
   - **Slow upload status.** While a drive is still processing, the phone's status check no longer reads every recorded chunk.
   - **Privacy trim.** When the trim is on, it now also removes the live-event positions near your start and end.
   - Missing `/packs` and `/voice` routes: the deploy script now sets up the link's routing rules, including these two.
-  - Only this app's link can use the map key.
+  - The map key's website list is narrowed from every amplifyapp.com site to this app's link (plus the laptop). This is not deployed yet, and AWS still accepts requests that send no website at all.
 - The design fixes below came from a check of all three looks against the drafts:
   - The drive map draws offline-detector marks as a solid square, so they look different from the live ones, and the legend uses the same marks.
   - The survey buttons say "Speed breaker" and "Good road" on one line, and the stop button says "Hold 2 s to stop".
@@ -60,21 +60,27 @@ On the laptop, with tonight's code (none of this is on AWS yet):
 - **Crash detection trade-off.** A hit that maxes out the phone's sensor, followed only by the car stopping, no longer counts as a crash. It also needs a tumble or a lasting change in the phone's angle. A straight-on crash on a phone that maxes out can therefore be missed. Nothing was tuned on real crashes, because there are none.
 - The `upload` test script is still broken: it was written before the login and needs a rewrite. The privacy trim of live
   events has no unit test of its own.
-- The Location key change (section 4, step 1) might be refused by AWS on a key that was used recently. If so, the fix is a one-line setting in `infra/stacks/maps_stack.py`. The other stacks are not affected.
+- The Location key change (section 4, step 1, the SbaMaps command) might be refused by AWS on a key that was used recently. If so, the fix is a one-line setting in `infra/stacks/maps_stack.py`. The other stacks are not affected.
 
 ## 4. What you need to do
-1. Deploy the backend from the repo root (the backend has to go first: the new web needs the new login):
+1. Build the Lambda code, then deploy the backend from the repo root. The backend has to go first, because the new web needs the new login:
    ```
-   cd infra && AWS_PROFILE=winterhacks AWS_REGION=ap-south-1 npx cdk deploy SbaStateful SbaCompute SbaMaps --require-approval never -c budgetEmail=<your email>
+   make bundle
+   cd infra && AWS_PROFILE=winterhacks AWS_REGION=ap-south-1 npx cdk deploy SbaStateful SbaCompute --require-approval never -c budgetEmail=<your email>
+   AWS_PROFILE=winterhacks AWS_REGION=ap-south-1 npx cdk deploy SbaMaps --require-approval never -c budgetEmail=<your email>
+   cd ..
    ```
-2. Check that login works through the link before deploying the web:
+   SbaMaps is a separate command so that, if AWS refuses the map key change, it is clear the backend still deployed.
+2. Check through the link, before deploying the web, that login works and that the login token reaches the backend:
    ```
-   curl -s -X POST -H 'content-type: application/json' --data '{"username":"admin123","password":"admin123"}' https://main.d1ffa2n9l81sv7.amplifyapp.com/v1/auth/login
+   T=$(curl -s -X POST -H 'content-type: application/json' --data '{"username":"admin123","password":"admin123"}' https://main.d1ffa2n9l81sv7.amplifyapp.com/v1/auth/login | python3 -c 'import sys,json;print(json.load(sys.stdin)["token"])')
+   curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $T" https://main.d1ffa2n9l81sv7.amplifyapp.com/v1/drives
    ```
-   It should print a `token`. If it does not, stop here: the new web would lock everyone out.
+   The second command must print `200`. If either fails, stop here: the new web would lock everyone out or loop back to
+   the login page.
 3. Deploy the web (this also sets the `/v1`, `/packs` and `/voice` routing):
    ```
-   cd .. && AWS_PROFILE=winterhacks AWS_REGION=ap-south-1 SBA_AMPLIFY_APP=d1ffa2n9l81sv7 bash tools/amplify_deploy.sh
+   AWS_PROFILE=winterhacks AWS_REGION=ap-south-1 SBA_AMPLIFY_APP=d1ffa2n9l81sv7 bash tools/amplify_deploy.sh
    ```
 4. Optional: run `make push-drives` to put your laptop drives on AWS. Check first that it only sends real drives.
 5. **Before the repo goes public at submission, change the password in SSM `/sba/login`.** The docs say
