@@ -249,7 +249,8 @@ clips bring the set to 126.
 ### 3.4 API (`sba/api/`)
 `routes.py` holds pure handlers `(method, path, query, headers, body) -> (status, headers, body)`. `local_server.py`
 wraps them in FastAPI; `lambda_http.py` translates API Gateway HTTP API events to the same call. Write routes need the
-header `x-sba-passcode`. Contracts in §7.
+header `x-sba-passcode` or `Authorization: Bearer <token>` from `POST /v1/auth/login` (`auth.py`: one shared account,
+HMAC-signed 30-day tokens); the drive reads need the token (or the passcode). Contracts in §7 and CONTRACTS §14.
 
 ### 3.5 Pages
 - **Map** (`map.tsx`, Tier 1) reads `/v1/hazards`. MapLibre GL JS draws the base map (§5, map provider) and pins
@@ -415,8 +416,8 @@ GPS in airplane mode on the test phones is DAY-1 MEASURE (SPEC T4). A Wi-Fi-only
 ---
 
 ## 7. API contracts (`/v1`, JSON, identical on both backends)
-Errors are `{"error": {"code": "…", "message": "…"}}`. 🔒 = needs `x-sba-passcode`. CORS allows
-`ngrok-skip-browser-warning`.
+Errors are `{"error": {"code": "…", "message": "…"}}`. 🔒 = needs `x-sba-passcode` **or** `Authorization: Bearer <token>`;
+🔑 = needs the Bearer token (or the passcode). CORS allows `ngrok-skip-browser-warning` and `authorization`.
 
 | method + path | request | response |
 |---|---|---|
@@ -426,7 +427,10 @@ Errors are `{"error": {"code": "…", "message": "…"}}`. 🔒 = needs `x-sba-p
 | `POST /v1/drives/{id}/chunks/{seq}/url` 🔒 | `{"content_type":"application/gzip","bytes":81234}` | `{"url","headers":{"Content-Type":"application/gzip"},"expires_in":900}` (local: `/v1/_blob/…`, the PUT needs the `x-sba-passcode` header; AWS: S3 presigned PUT) |
 | `PUT <url>` | gzip chunk | `200`; the same seq overwrites (idempotent) |
 | `POST /v1/drives/{id}/complete` 🔒 | `{"n_chunks":15,"ended_at":…,"attempt":1}` | `202 {"run_id":"<id>-a1","workflow":"inproc"\|"stepfunctions"\|"deferred","console_url"}`. Idempotent: run name `<drive_id>-a<attempt>`; a retry after failure sends `attempt+1`. `409` lists missing chunks, or names the run that is still RUNNING (one pipeline run at a time, §4.2). |
-| `GET /v1/drives/{id}` | — | `{"drive_id","status","run_id","quality":{"rate_hz","level","gps_acc_p50"},"summary":{"duration_s","detections","hits","cleans","new_hazards"}}` |
+| `POST /v1/auth/login` | `{"username","password"}` | `200 {"token","user","expires_at_ms"}` / `401` (CONTRACTS §14) |
+| `GET /v1/drives?device_id=&stage=&limit=100` 🔑 | — | `{"drives":[summary…],"devices":[{"device_id","device_name","n_drives"}]}` newest first (CONTRACTS §14) |
+| `GET /v1/drives/{id}` 🔑 | — | `{"drive":summary,"track":[[t_s,lat,lon,speed_kmh]≤2000],"labels","live_events","detections"}` plus the legacy `{"drive_id","status","run_id","quality":{"rate_hz","level","gps_acc_p50"},"summary":{"duration_s","detections","hits","cleans","new_hazards"}}` the uploader polls (CONTRACTS §14) |
+| `GET /v1/packs/<path>`, `GET /v1/voice/<path>` | — | the public file (pack, voice clip) through the API, for hosts without CloudFront (Amplify rewrites `/packs/<*>` here) |
 | `GET /v1/runs/{run_id}` | — | `{"status":"SUCCEEDED","steps":[{"name":"detect","status":"ok","ms":812,"summary":{"candidates":17}}…],"console_url"}` |
 | `GET /v1/hazards?bbox=…&min_state=unconfirmed` | — | GeoJSON; properties `{id,class,grade,advised_speed_kmh,s,state,n_hit,n_clean,last_seen,heading_deg}`, s decayed to now (Tier 2: `p` and `min_p`) |
 | `GET /v1/hazards/{id}` | — | the SPEC §14.6 hazard + `"passes":[…]` (feeds the Tier 1 popup) |
@@ -458,6 +462,8 @@ SBA_PORT_API=
 SBA_PORT_WEB=
 SBA_NGROK_DOMAIN=
 SBA_WRITE_PASSCODE=        # local only; on AWS it lives in SSM Parameter Store
+# SBA_LOGIN_USER=admin123 SBA_LOGIN_PASS=admin123   # the one shared login (local defaults; AWS: SSM /sba/login)
+# SBA_AUTH_SECRET=          # token-signing secret; unset = random per API process (AWS: SSM /sba/auth-secret)
 SBA_PARAMS=sba/params/frozen.json   # sba/params/default.json until the freeze
 SBA_CONTRIBUTOR_KEY=drive  # drive (evaluation/demo) | device_day (product)
 # SBA_CORRIDOR=data/roads/corridor.geojson # Tier 2; sba/data/corridor.geojson inside the Lambda bundle
@@ -468,6 +474,7 @@ AWS_PROFILE=winterhacks    # the only profile this repo uses (CLAUDE.md)
 SBA_BUCKET_RAW=  SBA_BUCKET_PUBLIC=  SBA_TABLE=  SBA_PIPELINE_ARN=
 SBA_API_URL=  SBA_CLOUDFRONT_DOMAIN=  SBA_PUBLIC_BASE=https://<cloudfront>  SBA_API_BASE_URL=https://<cloudfront>/v1
 SBA_PASSCODE_PARAM=/sba/write-passcode   # set in the api Lambda; config.write_passcode() reads SSM once per cold start
+SBA_LOGIN_PARAM=/sba/login  SBA_AUTH_SECRET_PARAM=/sba/auth-secret   # set in the api Lambda (sba/api/auth.py)
 SBA_POLLY_VOICE=Kajal  SBA_POLLY_ENGINE=neural
 # SBA_VOICE_ARN=  SBA_GEOFENCE_COLLECTION=sba-hazards     (Tier 2 / Tier 3)
 # web, build time

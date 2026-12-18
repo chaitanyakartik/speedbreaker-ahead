@@ -79,7 +79,8 @@ Sensor Logger exports go through `make import-sensorlogger ZIP=…`, which write
   `{"det_id","drive_id","lat","lon","heading_deg","class","t_ms"}` (positions for the median; Tier 1 has no chainage).
   `s`, `t_last`, `half_life_d`, `state`, `ever_confirmed`, `n_hit`, `n_clean`, `n_neutral`, `severity` as SPEC §11.7.
 - Pass `HZ#<id>` / `PASS#<drive_id>#<seq:03>`: SPEC §14.5 Tier 1 shape (`s_before`, `s_after`, no `w`/`llr`).
-- Drive `DRIVE#<id>` / `META`: the drive.json plus `status` and `summary`.
+- Drive `DRIVE#<id>` / `META`: the drive.json plus `status` and `summary`. **ADDED:** `listing` `{km, n_detections}`
+  (server field, written by merge; §14).
 - Run `RUN#<run_id>` / `META`: `{"run_id","drive_id","status","steps":[{"name","status","ms","summary"}]}`.
 - Region `REGION#blr` / `CELL#<gh6>`: `{}`.
 
@@ -122,7 +123,7 @@ labelled "placeholder voice".
 (R = 6371008.8 m), which is exact enough within 350 m.
 
 ## 8. API
-Exactly STACK-LOCAL §7. The local server also serves the public namespace as static files at `/packs/*` and
+Exactly STACK-LOCAL §7, plus §14 (login, drives list/detail, `/v1/packs`). The local server also serves the public namespace as static files at `/packs/*` and
 `/voice/*` (**ADDED**), so Vite can proxy `/v1`, `/packs` and `/voice` to one place.
 
 ## 9. Committed test drives for `make prove` **ADDED**
@@ -211,3 +212,68 @@ passenger-pad labels; a test checks the payloads. The video never reaches the AP
 - Output: stdout only, every block labelled "DEV DRIVES ONLY — tuning, not a reported number". `--out FILE` also writes
   the JSON report there. It never writes params: the owner copies the chosen values into a tuned file and runs
   `make freeze-params PARAMS=tuned.json`.
+
+## 14. Login, past drives and packs through the API **ADDED** (2026-12-18, owner: one shared login, filter past drives, tell my drives from a teammate's)
+Implemented in `sba/api/auth.py` (login + tokens), `sba/core/drives.py` (pure list/detail shapes) and `sba/api/routes.py`;
+the same handlers run on the local FastAPI and on the AWS api Lambda.
+
+**Login.** `POST /v1/auth/login` body `{"username","password"}` → `200 {"token","user","expires_at_ms"}` (`user` = the
+username string) | `401 {"error":{"code":"bad_login"}}` | `503 auth_not_configured`. ONE shared account (owner's choice).
+Credentials: AWS = SSM SecureString `/sba/login`, JSON `{"username","password"}` (env `SBA_LOGIN_PARAM`); laptop =
+`SBA_LOGIN_USER` / `SBA_LOGIN_PASS` (default `admin123` / `admin123`, local dev only). Inside Lambda there is no default:
+a missing parameter answers 503. Never in web code. Username and password are compared in constant time.
+
+**Token.** `base64url(JSON {"u": user, "exp": epoch_ms}) + "." + base64url(HMAC-SHA256(secret, <first segment as sent>))`,
+no `=` padding, 30-day expiry (`expires_at_ms` = `exp`). Secret: AWS = SSM SecureString `/sba/auth-secret`
+(`SBA_AUTH_SECRET_PARAM`); laptop = `SBA_AUTH_SECRET`, else random per process (tokens die with the API process).
+Signature compare is constant time; any malformed, tampered or expired token is simply "not valid" (401, never 500).
+
+**Who may call what.**
+- `GET /v1/drives`, `GET /v1/drives/{id}`: `Authorization: Bearer <token>` **or** the write passcode (`x-sba-passcode`).
+  The passcode is accepted because older phone builds poll `GET /v1/drives/{id}` with it during upload; it is a
+  write-capable secret, so it is never weaker than the token. Neither → `401 auth_required`.
+- Writes (`PUT /v1/drives/{id}`, chunk url, `_blob` PUT, complete, label PUTs): a valid Bearer token **or** the passcode.
+  With no passcode configured, a token still works and nothing else does.
+- Health, config, hazards, runs, eval, packs: public as before. Local CORS allows the `authorization` header.
+
+**drive.json `stage` / `device_name`** (shape in §1): stored and kept by every writer (`PUT /v1/drives/{id}`,
+`tools/import_drive.py`, the Drive item in SQLite/DynamoDB, the raw `drive.json`). Unknown values are kept as sent and
+normalised only when read: `stage` not in survey|map|warn → the legacy rule (`"survey"` if `passenger_labels` is
+non-empty, else `"map"`), `device_name` not a non-empty string → null. `tools/import_sensorlogger.py` writes neither, so
+its drives read as `map` / null.
+
+**`GET /v1/drives?device_id=&stage=&limit=100`** → `{"drives": [summary], "devices": [{"device_id","device_name","n_drives"}]}`,
+newest `started_at` first; `limit` 1..1000 (default 100); bad `stage` or `limit` → 400. `devices` covers every drive
+(not only the filtered ones), `device_name` = the newest non-null name that device used. Summary:
+`{drive_id, device_id, device_name, stage, vehicle, mount, started_at, ended_at, minutes, km, n_labels: {breaker,
+pothole, road_good, road_bad}, n_live_events, n_detections: {breaker, bump_unknown, rough_stretch, rumble, bump} | null,
+status, simulated}`.
+- `vehicle` = `drive.json.vehicle.class` (e.g. `"car"`); `minutes` = (ended_at − started_at) / 60000, 2 decimals.
+- `status`: Drive item `uploading|uploaded|processing|failed` as is, `done` → `"processed"`.
+- `km` and `n_detections` come from the Drive item's server field `listing` `{km, n_detections}`, written by the merge
+  step (`km` = haversine path length over the accepted fixes of `track.json`). Drives processed before that change get
+  it filled once from `derived/` on the first list/detail read and cached. Unprocessed drives: both null.
+- `n_live_events` = length of `drive.json.live_events` when the phone writes that list, else the number of `client_log`
+  entries with `type: "live_event"` (what `livesession.ts` logs today).
+- `simulated` = `simulated: true` or a provenance other than `real`.
+- The list is built from the Drive items alone (one store scan; no per-drive file read once `listing` is cached).
+
+**`GET /v1/drives/{id}`** → `{"drive": <summary>, "track": [[t_s, lat, lon, speed_kmh]], "labels": [{t_s, type, lat,
+lon}], "live_events": [{t_s, kind, grade, notable, lat, lon}], "detections": [{t_s, class, lat, lon, jolt_peak}]}`
+**plus the legacy top-level fields** `drive_id, status (raw: "done"), run_id, error, provenance, quality, summary` that the
+phone's uploader polls. 404 for an unknown id.
+- `t_s` = seconds since the drive's `started_at` (epoch ms; the first fix when it is missing), 2 decimals, for all four
+  arrays.
+- `track`: `derived/<id>/track.json` fixes; before processing, the raw chunks' GPS. Fixes without lat/lon dropped;
+  `speed_kmh` = speed_mps × 3.6 (null when unknown); evenly decimated by index to ≤ 2000 points, first and last kept.
+- `labels`: every `passenger_labels` entry (all types, incl. `road_end`/`rating`); `live_events` as in the list.
+  Their `t_mono_ms` goes to epoch through the drive's piecewise clock fit (`fit_clock(clock_pairs)`); the log entry's
+  own `t_epoch_ms` is only a fallback (it is when it was logged). No clock pairs and no epoch time → `t_s` null.
+  A stored lat/lon is used as is; otherwise the nearest fix (full-rate, before decimation) within 3 s, else null.
+- `detections`: `derived/<id>/detections.json` (`t_ms` epoch); `jolt_peak` = `features.jolt_peak` (null if absent).
+
+**Packs through the API.** `GET /v1/packs/<path>` and `GET /v1/voice/<path>` return the public files
+(`pub/packs/…`, `pub/voice/…` through the Storage port: the public bucket on AWS, `$SBA_DATA_DIR/public` locally), no
+auth, content type from the extension (`.m4a` = `audio/mp4`), `cache-control: no-cache` on `latest.json` and
+`manifest.json`; missing or a bad key (`..`) → 404. With no CloudFront on this account, the Amplify host rewrites
+`/packs/<*>` → `<api>/v1/packs/<*>` (and may do the same for `/voice/<*>`), ahead of the SPA rule.

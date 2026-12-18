@@ -34,7 +34,9 @@ already work.
 > **2026-12-18 deviation:** CloudFront is blocked on this new account until AWS Support verifies it, so the PWA is
 > served by **AWS Amplify Hosting** (`tools/amplify_deploy.sh`, `/v1/<*>` reverse-proxied to the HTTP API) and the map
 > uses **Amazon Location Service Maps v2** via the `SbaMaps` API-key stack. SbaWeb stays in the code for when CloudFront
-> is allowed. See LEARNINGS 2026-12-18.
+> is allowed. See LEARNINGS 2026-12-18. Packs (and voice) have no CloudFront either: the API serves them at
+> `/v1/packs/<*>` (`/v1/voice/<*>`) from the public bucket, and Amplify needs a `/packs/<*>` → `<api>/v1/packs/<*>`
+> rewrite (200) placed before the SPA rule (CONTRACTS §14).
 
 ## 1. Region: ap-south-1 (Mumbai) for everything
 | need | in ap-south-1? | evidence |
@@ -178,8 +180,10 @@ deploy to fail. The pipeline steps share one role built with CDK grants.
 |---|---|---|
 | **pipeline role** (detect, merge, publish, finish, mark_failed; Tier 2 adds snap, match, fit, trust) | `table.grant_read_write_data`; `raw_bucket.grant_read_write`; `public_bucket.grant_read_write` (packs); Tier 2: `geo-routes:SnapToRoads`; Tier 3: `geo:BatchPutGeofence, BatchDeleteGeofence, ListGeofences` | table; both buckets; (route provider; collection) |
 | `api` | `s3:PutObject` (to presign) | `raw/*` in the raw bucket |
-| | `s3:ListBucket` with prefix `raw/*` (the 409 missing-chunks check) | raw bucket |
-| | `ssm:GetParameter` (+ `kms:Decrypt` on the AWS-managed SSM key) | `/sba/write-passcode` |
+| | `s3:ListBucket` with prefix `raw/*`, `derived/*` (the 409 missing-chunks check; a missing derived file is then 404, not 403) | raw bucket |
+| | `s3:GetObject` `raw/*`, `derived/*` (drive detail: track.json, detections.json, raw chunks before processing) | raw bucket |
+| | `s3:GetObject` + `s3:ListBucket` on `packs/*`, `voice/*` (`GET /v1/packs/…` for hosts without CloudFront) | public bucket |
+| | `ssm:GetParameter` (+ `kms:Decrypt` via SSM) | `/sba/write-passcode`, `/sba/login`, `/sba/auth-secret` (by full parameter ARN; see LEARNINGS 2026-12-18 on the ARN fix) |
 | | `dynamodb:GetItem, Query, PutItem, UpdateItem` (incl. reading `EVAL#latest`) | table |
 | | `states:StartExecution` | pipeline state machine |
 | | `geo:ForecastGeofenceEvents` (Tier 3) / `geo-routes:CalculateRoutes` (Tier 2) | collection / route provider |
@@ -229,6 +233,10 @@ npm i -g aws-cdk             # the cdk CLI
 make setup
 cdk bootstrap aws://<account>/ap-south-1 --profile winterhacks
 aws ssm put-parameter --name /sba/write-passcode --type SecureString --value '<passcode>' --profile winterhacks
+aws ssm put-parameter --name /sba/login --type SecureString --profile winterhacks \
+    --value '{"username":"<user>","password":"<password>"}'          # the one shared login (CONTRACTS §14)
+aws ssm put-parameter --name /sba/auth-secret --type SecureString --profile winterhacks \
+    --value "$(openssl rand -base64 32)"                             # token-signing secret; never printed or committed
 
 # M0 smoke (Thursday 23:00-23:45 by hand with the AWS CLI; the calls are in the §7 M0 row)
 # `make smoke-aws` (tools/smoke_aws.py) wraps the same calls later and writes REDACTED JSON only to docs/evidence/:
