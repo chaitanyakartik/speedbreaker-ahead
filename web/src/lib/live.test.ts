@@ -283,6 +283,56 @@ describe('LiveDetector', () => {
   });
 });
 
+// ---------------------------------------------------------------- 8b. classification rules + notable
+describe('LiveDetector classification (breaker = long + smooth, rough = many runs, notable)', () => {
+  const one = (samples: ImuSample[], ctx: LiveContext = ctx20) => {
+    const det = new LiveDetector({ vehicle: 'car', calib: goodCalibration() });
+    const ev = run(det, samples, ctx);
+    const l = det.flush(); if (l) ev.push(l);
+    return ev;
+  };
+
+  it('a slow (8 km/h) long-wheelbase crossing whose window exceeds rough_max_s is still a breaker, and notable', () => {
+    // axle lag at 8 km/h for a 3.8 m wheelbase is 1.71 s: lobes + 2 x pad_s make a > 3 s window, still one event
+    const ev = one(gen({ seconds: 25, seed: 31, extra: (t) => hump(t, 10, 8, 3.8) }), { ...ctx20, speedKmh: 8 });
+    expect(ev).toHaveLength(1);
+    expect(ev[0].t_end_mono_ms - ev[0].t_mono_ms + 2 * LIVE_PARAMS.pad_s * 1000).toBeGreaterThan(LIVE_PARAMS.rough_max_s * 1000);
+    expect(ev[0].kind).toBe('breaker');
+    expect(ev[0].notable).toBe(true);
+  });
+
+  it('a down-first long smooth hump is a breaker (first-lobe sign is ignored)', () => {
+    const ev = one(gen({ seconds: 20, seed: 32, extra: (t) => hump(t, 10, 20, 2.45, -4, 2) }));
+    expect(ev).toHaveLength(1);
+    expect(ev[0].first).toBe('down');
+    expect(ev[0].kind).toBe('breaker');
+  });
+
+  it('a long burst of many short sharp jolts is rough and not notable', () => {
+    // 10 sharp dips 0.45 s apart: one event (gaps < merge gap), window > 3 s, >= 4 runs, short + sharp each
+    const ev = one(gen({ seconds: 25, seed: 33, extra: (t) => { let a = 0; for (let k = 0; k < 10; k++) a += dip(t, 10 + 0.45 * k); return a; } }));
+    expect(ev).toHaveLength(1);
+    expect(ev[0].n_runs).toBeGreaterThanOrEqual(4);
+    expect(ev[0].kind).toBe('rough');
+    expect(ev[0].notable).toBe(false);
+  });
+
+  it('the dip is notable; slow and quiet events are not; a bump is never notable', () => {
+    expect(one(gen({ seconds: 20, seed: 22, extra: (t) => dip(t, 10) }))[0].notable).toBe(true);
+    const slow = one(gen({ seconds: 20, seed: 26, extra: (t) => hump(t, 10) }), { ...ctx20, speedKmh: 5 });
+    expect(slow[0].tags).toContain('slow');
+    expect(slow[0].notable).toBe(false);
+    const quiet = one(gen({ seconds: 20, seed: 26, extra: (t) => hump(t, 10) }), { ...ctx20, quiet: 'sync' });
+    expect(quiet[0].kind).toBe('breaker');
+    expect(quiet[0].notable).toBe(false);
+    // a single short up-first lobe: neither breaker-long nor a down-first jolt
+    const bump = one(gen({ seconds: 20, seed: 34, extra: (t) => lobe(t, 10, 0.06, 5) }));
+    expect(bump).toHaveLength(1);
+    expect(bump[0].kind).toBe('bump');
+    expect(bump[0].notable).toBe(false);
+  });
+});
+
 // ---------------------------------------------------------------- 9. grade
 describe('gradeOf', () => {
   it('thresholds at J_star x {1.0, 1.6}', () => {

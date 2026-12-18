@@ -44,6 +44,17 @@ export const LIVE_PARAMS = {
 };
 export type LiveParams = typeof LIVE_PARAMS;
 
+// LIVE-ONLY classification constants (not in sba/params/default.json, so the constants test does not cover them).
+// IN-SAMPLE: picked from ONE labelled real drive (bus, 20.6 min, 01MA4MR9ZJW8WVYA7GN37P348P, tools/label_match.py):
+// offline, every caught breaker had hit_len >= 1 m and hf_frac <= 0.15, the false "breakers" 0.32-0.55. Not tuned on
+// a second drive yet; re-check before trusting.
+/** A long first-hit cluster is a breaker only when less than this share of its energy is above hf_hz. IN-SAMPLE. */
+export const LIVE_BREAKER_MAX_HF = 0.25;
+/** "pothole?" needs at least this hf_frac (a sharp jolt) when hf_frac is known. IN-SAMPLE guess, same drive. */
+export const LIVE_POTHOLE_MIN_HF = 0.35;
+/** "rough" needs at least this many separate trigger runs inside a long window (a slow breaker crossing has 1-3). */
+export const LIVE_ROUGH_MIN_RUNS = 4;
+
 const MAD_SCALE = 1.4826;
 const WARMUP_S = 1.0; // the high-pass settles in ~1 / (2 pi 0.5 Hz) = 0.3 s; drop the first second
 
@@ -222,6 +233,10 @@ export interface LiveEvent {
   lat: number | null;
   lon: number | null;
   tags: string[];           // slow | quiet:<reason> | uncalibrated | no_speed | fast
+  /** Worth popping up / speaking: kind breaker or pothole?, and not tagged slow or quiet:*. The rest is log-only. */
+  notable: boolean;
+  /** Separate trigger runs (|y| crossing the threshold again after dropping below it) inside the event. */
+  n_runs: number;
 }
 
 export interface LiveContext { speedKmh: number | null; lat: number | null; lon: number | null; quiet: string | null }
@@ -247,7 +262,8 @@ export class LiveDetector {
   private bgAt = 0;
   private lastT: number | null = null;
   private startT: number | null = null;
-  private open: { tFirst: number; tLast: number; trig: number[]; ctx: LiveContext; thr: number } | null = null;
+  private open: { tFirst: number; tLast: number; trig: number[]; ctx: LiveContext; thr: number; runs: number } | null = null;
+  private prevTrig = false;
   private nextId = 1;
   private gNorm: number | null = null;   // uncalibrated: running |a| mean
 
@@ -258,7 +274,7 @@ export class LiveDetector {
     this.hp = new HighPass(this.p.bp_low_hz);
   }
 
-  setCalibration(c: Calibration | null) { this.calib = c; this.hp.reset(); this.open = null; this.startT = null; }
+  setCalibration(c: Calibration | null) { this.calib = c; this.hp.reset(); this.open = null; this.startT = null; this.prevTrig = false; }
 
   get wheelbase(): number { return (this.p.vehicles[this.vehicle] ?? this.p.vehicles.car).wheelbase_m; }
 
@@ -272,7 +288,7 @@ export class LiveDetector {
     const p = this.p;
     if (this.lastT != null && s.t - this.lastT > p.gap_break_ms) {
       // a gap (page suspended): drop any open event and restart the filter, like a segment break offline
-      this.hp.reset(); this.open = null; this.startT = null; this.hist = [];
+      this.hp.reset(); this.open = null; this.startT = null; this.hist = []; this.prevTrig = false;
     }
     this.lastT = s.t;
     if (this.startT == null) this.startT = s.t;
@@ -297,11 +313,12 @@ export class LiveDetector {
     if (this.open) {
       const v = Math.max(ctx.speedKmh ?? 0, p.slow_kmh) / 3.6;
       const gap = Math.max(p.merge_min_s, (p.merge_wb_mult * this.wheelbase) / v) * 1000;
-      if (trig) { this.open.tLast = s.t; this.open.trig.push(s.t); }
+      if (trig) { this.open.tLast = s.t; this.open.trig.push(s.t); if (!this.prevTrig) this.open.runs++; }
       else if (s.t - this.open.tLast > Math.max(gap, p.pad_s * 1000)) { done = this.finish(); }
     } else if (trig) {
-      this.open = { tFirst: s.t, tLast: s.t, trig: [s.t], ctx: { ...ctx }, thr };
+      this.open = { tFirst: s.t, tLast: s.t, trig: [s.t], ctx: { ...ctx }, thr, runs: 1 };
     }
+    this.prevTrig = trig;
     if (!trig && !this.open) this.updateBackground(s.t, y);
     return done;
   }
@@ -349,12 +366,22 @@ export class LiveDetector {
     const span = win.length > 1 ? (win[win.length - 1].t - win[0].t) / 1000 : 0;
     const fs = span > 0 ? (win.length - 1) / span : 0;
     const hf = fs >= p.profile_hi_min_hz ? hfFrac(win.map((q) => q.y), fs, p.hf_hz) : null;
-    const rough = (t1 - t0) / 1000 > p.rough_max_s;
+    const long = (t1 - t0) / 1000 > p.rough_max_s;
 
+    // Classification (live only; the offline detector of record is unchanged). From the first labelled bus drive:
+    //  - breaker: a long, smooth first-hit cluster, whatever the window length (a slow long-wheelbase crossing runs
+    //    past rough_max_s) and whatever the first-lobe sign (real breakers came out down-first as often as up-first).
+    //    hf null (motion rate under profile_hi_min_hz) keeps the length test alone, as before.
+    //  - rough: a long window that is not breaker-like and holds >= LIVE_ROUGH_MIN_RUNS separate trigger runs.
+    //  - pothole?: a short (hit_len < 1 m or unknown), sharp (hf >= LIVE_POTHOLE_MIN_HF when known), down-first jolt.
+    //  - else bump.
+    const breakerLike = hit_len_m != null && hit_len_m >= p.breaker_min_len_m && (hf == null || hf < LIVE_BREAKER_MAX_HF);
+    const short = hit_len_m == null || hit_len_m < p.breaker_min_len_m;
+    const sharp = hf == null || hf >= LIVE_POTHOLE_MIN_HF;
     let kind: LiveKind;
-    if (rough) kind = 'rough';
-    else if (hit_len_m != null && hit_len_m >= p.breaker_min_len_m && (hf == null || hf < p.breaker_max_hf_frac) && first === 'up') kind = 'breaker';
-    else if (first === 'down') kind = 'pothole?';
+    if (breakerLike) kind = 'breaker';
+    else if (long && o.runs >= LIVE_ROUGH_MIN_RUNS) kind = 'rough';
+    else if (first === 'down' && short && sharp) kind = 'pothole?';
     else kind = 'bump';
 
     const tags: string[] = [];
@@ -375,6 +402,8 @@ export class LiveDetector {
       x_baseline: sig && sig > 0 ? r(jolt_peak / sig, 1) : null, dur_s: r(dur), hit_len_m: hit_len_m != null ? r(hit_len_m, 2) : null,
       hf_frac: hf != null ? r(hf) : null, first, speed_kmh: vKmh != null ? r(vKmh, 1) : null, threshold: r(o.thr),
       lat: ctx.lat, lon: ctx.lon, tags,
+      notable: (kind === 'breaker' || kind === 'pothole?') && !tags.some((t) => t === 'slow' || t.startsWith('quiet:')),
+      n_runs: o.runs,
     };
   }
 }
