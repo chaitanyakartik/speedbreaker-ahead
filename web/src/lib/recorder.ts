@@ -731,6 +731,11 @@ export async function finalizeDrive(driveId: string, live?: DriveJson): Promise<
     if (doTrim) log('privacy_trim', { trim_m: drive.privacy_trim_m, trimmed: trim.trimmed, total: trim.total });
   } else if (alreadyTrimmed) {
     log('privacy_trim_skipped', { reason: 'already applied' });
+    // The chunks were trimmed by an earlier Finalise whose drive.json save may not have landed: the fix ends are gone,
+    // so drop every label position (the server falls back to the nearest fix within 3 s).
+    let nl = 0;
+    if (drive.privacy_trim_m > 0) for (const l of drive.passenger_labels) if (l.lat != null || l.lon != null) { delete l.lat; delete l.lon; nl++; }
+    if (nl) log('label_position_trim', { n: nl, reason: 'chunks already trimmed' });
   }
 
   // 4. drive.json
