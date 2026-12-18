@@ -56,6 +56,10 @@
 /* cockpit: dark discs with a coloured ring + glow, ticks under, a stem to the road */
 .sba-mark[data-theme=cockpit] .sba-mark__sev { background: #0b0c0fe0; padding: 3px 4px; border-radius: 4px; }
 .sba-mark[data-theme=cockpit] .sba-mark__stem { width: 1px; height: 10px; background: linear-gradient(currentColor, transparent); color: var(--sba-text-2); }
+.sba-mark[data-theme=cockpit].is-passed:not(.sba-mark--bump) .sba-mark__dot { width: 12px; height: 12px; border-radius: 50%; background: #0b0c0f; border: 2.5px solid var(--sba-text-2); }
+.sba-mark[data-theme=cockpit].sba-mark--pothole.is-passed .sba-mark__dot { border-color: var(--sba-pothole); }
+.sba-mark[data-theme=cockpit].sba-mark--breaker.is-passed .sba-mark__dot { border-color: var(--sba-breaker); }
+.sba-mark[data-theme=cockpit].sba-mark--rough.is-passed .sba-mark__dot { border-color: var(--sba-rough); }
 .sba-mark[data-theme=cockpit].sba-mark--bump .sba-mark__dot { width: 12px; height: 12px; border-radius: 50%; background: var(--sba-bump); border: 2px solid #0b0c0f; }
 .sba-mark[data-theme=cockpit] .sba-mark__ping { border: 2px solid var(--sba-breaker); }
 

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { useTheme } from '../theme/theme';
 import { THEMES, type ThemeId } from '../theme/themes';
 import { Octagon, UiIcon } from './icons';
+import { withSeps } from './HazardToast';
 
 export interface HoldButtonProps {
   onHold: () => void;
@@ -82,7 +83,7 @@ export function HoldButton({ onHold, label, hint, holdMs = 2000, compact = false
       {t === 'sign' && <span class="sba-hold__oct" aria-hidden="true"><Octagon size={compact ? 40 : 46} /><em>STOP</em></span>}
       <span class="sba-hold__text">
         <b>{text}</b>
-        {t !== 'cockpit' && sub && !compact && <small>{sub}</small>}
+        {t !== 'cockpit' && sub && !compact && <small>{withSeps(sub)}</small>}
       </span>
     </button>
   );

@@ -95,7 +95,8 @@ function MarkEl({ m, t, fresh, passed }: { m: MapMark; t: ThemeId; fresh: boolea
   const hollow = m.source === 'label';
   const g = m.grade;
   const cls = `sba-mark sba-mark--${m.kind} sba-mark--${m.source}${fresh ? ' is-fresh' : ''}${passed ? ' is-passed' : ''}${g ? ` g${g}` : ''}`;
-  if (m.kind === 'bump') {
+  if (m.kind === 'bump' || (t === 'cockpit' && passed && !hollow)) {
+    // cockpit (draft 1): a passed hazard keeps only a dim road mark, no disc
     return <div class={cls} data-theme={t}><span class="sba-mark__dot" />{fresh && <span class="sba-mark__ping" />}</div>;
   }
   if (t === 'vivid' && m.kind === 'rough' && !hollow) {
@@ -170,6 +171,7 @@ export function LiveMap(props: LiveMapProps) {
   const [following, setFollowing] = useState(props.follow ?? true);
   const [failed, setFailed] = useState(false);
   const [styleTick, setStyleTick] = useState(0);
+  const styleState = useRef({ amazon: false, loaded: false });
   const latest = useRef({ t, props, fix, heading, following, headingUp, pitch, zoom });
   latest.current = { t, props, fix, heading, following, headingUp, pitch, zoom };
 
@@ -203,16 +205,19 @@ export function LiveMap(props: LiveMapProps) {
     }
     mapRef.current = map;
     map.addControl(new AttributionControl({ compact: false }), 'bottom-right'); // OSM attribution always visible
-    let fellBack = choice.kind !== 'amazon';
+    styleState.current = { amazon: choice.kind === 'amazon', loaded: false };
     map.on('error', (ev) => {
-      // An Amazon descriptor that fails (offline, key revoked) leaves no style at all: swap to the OSM look once.
-      if (!fellBack && !map.isStyleLoaded()) {
-        fellBack = true;
+      // An Amazon descriptor that fails (offline, key revoked) leaves no style at all: swap to the OSM look. Only an
+      // error BEFORE this style's style.load counts (a failed tile later must not flip a working Amazon map to OSM).
+      const st = styleState.current;
+      if (st.amazon && !st.loaded) {
+        st.amazon = false;
         console.warn('LiveMap: Amazon Location style failed, using OSM', ev?.error);
         map.setStyle(osmStyle(latest.current.t, latest.current.props.tiles !== false) as StyleSpecification);
       }
     });
     map.on('style.load', () => {
+      styleState.current.loaded = true;
       try { addOverlayLayers(map, latest.current.t); } catch (e) { console.warn('LiveMap overlays', e); }
       setStyleTick((n) => n + 1);
     });
@@ -243,6 +248,7 @@ export function LiveMap(props: LiveMapProps) {
     if (!map || key === lastStyleKey.current) return;
     lastStyleKey.current = key;
     const choice = mapStyleFor(t, { tiles: props.tiles, preferOsm: props.preferOsm, env: props.env });
+    styleState.current = { amazon: choice.kind === 'amazon', loaded: false };
     try { map.setStyle((choice.kind === 'amazon' ? choice.url : choice.style) as StyleSpecification | string, { diff: false }); }
     catch (e) { console.warn('LiveMap setStyle', e); }
   }, [t, props.tiles, props.preferOsm]);
@@ -290,8 +296,9 @@ export function LiveMap(props: LiveMapProps) {
   const freshMs = props.freshMs ?? 4000;
   useEffect(() => {
     const newest = Math.max(0, ...(props.marks ?? []).map((m) => m.t));
-    if (Date.now() - newest > freshMs) return;
-    const id = setTimeout(() => setNow(Date.now()), freshMs + 50);
+    const left = newest + freshMs - Date.now();
+    if (left <= 0) { if (now < newest + freshMs) setNow(Date.now()); return; } // expired already: drop the ping now
+    const id = setTimeout(() => setNow(Date.now()), left + 50);
     return () => clearTimeout(id);
   }, [props.marks, freshMs]);
   const validMarks = (props.marks ?? []).filter((m) => Number.isFinite(m.lat) && Number.isFinite(m.lon));
@@ -308,8 +315,10 @@ export function LiveMap(props: LiveMapProps) {
     for (const m of validMarks) {
       seen.add(m.id);
       // passenger taps sit beside the road, detector/live marks on it (all three drafts)
-      const offset: [number, number] = m.source === 'label' ? [-26, 0] : [0, 0];
-      const anchor = t === 'cockpit' && m.source !== 'label' && m.kind !== 'bump' ? 'bottom' : 'center';
+      const chip = t === 'vivid' && m.kind === 'rough' && m.source !== 'label';
+      const passed = isPassed(m, fix, heading);
+      const offset: [number, number] = m.source === 'label' ? [-26, 0] : chip ? [18, 0] : [0, 0];
+      const anchor = chip ? 'left' : t === 'cockpit' && m.source !== 'label' && m.kind !== 'bump' && !passed ? 'bottom' : 'center';
       const pos = `${m.lon},${m.lat}`, off = offset.join(',');
       const have = marksRef.current.get(m.id);
       if (have && have.anchor === anchor) {
@@ -325,7 +334,7 @@ export function LiveMap(props: LiveMapProps) {
     }
     marksRef.current.forEach((v, id) => { if (!seen.has(id)) { v.marker.remove(); marksRef.current.delete(id); } });
     markEls.current.forEach((_, id) => { if (!seen.has(id)) markEls.current.delete(id); });
-  }, [props.marks, t, failed]);
+  }, [props.marks, t, failed, fix, heading]);
 
   const recenter = () => {
     setFollowing(true);
