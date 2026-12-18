@@ -16,3 +16,14 @@ Chrome; crash detection for bike and car; UI built with the impeccable skill.
 4. Live detector: follow the offline rules (rough rule scaled by speed, breaker = long + smooth), from the bus drive.
 5. Crash detection (Warn stage): impact + tumble/stillness → full-screen alert with a 30 s "I'm OK" countdown; logged.
 6. Morning brief: what works, what was verified on AWS, what the owner must do.
+
+## Update 22:50 (owner answers)
+- **All three design drafts become real, switchable themes** in the app (Night cockpit / Vivid signal / Road sign); the owner
+  tries them on the phone and picks later. Drafts: `docs/design-drafts/`.
+- **Login:** one shared username/password, `admin123` / `admin123` (owner's choice; kept in SSM, not in the repo).
+- **Past drives:** every drive uploads to AWS at Stop, tagged with its **stage** (survey / map / warn) and the phone's
+  **device ID + a short phone name** set once on the phone. Home lists past drives with filters by phone and stage; a drive
+  opens on the map (track, taps, live events, detections).
+- Warn stage needs `/packs/*` on Amplify: served through the API.
+- Done already tonight: AWS Stateful + Compute live, web on Amplify (CloudFront blocked pending account verification),
+  Amazon Location key, crash detector + session (b1227c2), live detector rules (60acca2, 42fb062).

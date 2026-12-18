@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0D1142">
+<title>Speed-Breaker Ahead · Draft 2 · Vivid Signal</title>
+<link rel="preload" href="fonts/baloo2-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!--
+DIRECTION CONTRACT · draft 2 "VIVID SIGNAL"
+THESIS: the road at night is a deep indigo field; every hazard is a bright, chunky, colour-coded token you can read from the corner of your eye.
+WORLD: colourful consumer-transit maps (Citymapper, Waze) lit like a night bus stop: navy ground, sunflower / coral / teal tokens, soft glass sheets.
+TYPE: Baloo 2 (Ek Type, rounded, Indian-made) at 500-800; numerals huge and heavy.
+COLOUR: Full palette, four named roles: breaker = sunflower, pothole = coral, bump = teal, rough road = lilac; puck = signal blue. Colour always means a class, never decoration.
+MOTION: one springy pop (toast + newest hazard) on detection; everything else still.
+-->
+<div class="stage" id="stage">
+  <nav class="switcher" aria-label="Screens">
+    <span class="switcher-title">Draft 2 · Vivid Signal</span>
+    <a href="#live">Live map</a><a href="#survey">Survey</a><a href="#crash">Crash</a>
+  </nav>
+
+  <main class="phone" id="phone">
+    <!-- ============ MAP (shared by live + survey) ============ -->
+    <section class="map-wrap" id="mapWrap">
+      <div id="map" class="map"></div>
+      <div class="map-tint" aria-hidden="true"></div>
+
+      <header class="statusbar" aria-label="Recording status">
+        <span class="stage-chip" id="stageChip">MAP</span>
+        <span class="rec"><i class="rec-dot"></i><b>12:48</b></span>
+        <span class="stat"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.6"/><circle cx="8" cy="8" r="6" fill="none" stroke-width="1.8"/></svg>±4 m</span>
+        <span class="stat"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 8h3l2-5 4 10 2-5h3" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>100 Hz</span>
+      </header>
+
+      <!-- pop-up toast (not a modal) -->
+      <div class="toast" id="toast" role="status">
+        <span class="token token--breaker token--lg" aria-hidden="true"><svg viewBox="0 0 40 40"><use href="#i-breaker"/></svg></span>
+        <span class="toast-text">
+          <b>Speed breaker</b>
+          <span class="toast-meta"><span class="sev sev--2" aria-label="severity 2 of 3"><i></i><i></i><i></i></span>severity 2 · 18 km/h</span>
+        </span>
+        <span class="toast-age">now</span>
+      </div>
+
+      <div class="legend-mini" id="legendMini">
+        <span><i class="pin-hollow"></i>Your taps</span>
+        <span><i class="pin-filled"></i>Detector</span>
+      </div>
+    </section>
+
+    <!-- ============ LIVE bottom sheet ============ -->
+    <section class="sheet sheet--live" id="sheetLive" aria-label="Live drive">
+      <div class="grabber" aria-hidden="true"></div>
+      <div class="speed-row">
+        <div class="speed">
+          <span class="speed-num">27</span>
+          <span class="speed-unit">km/h</span>
+        </div>
+        <ul class="tally" aria-label="Found this drive">
+          <li class="tally-item tally--breaker"><span class="token token--breaker token--sm"><svg viewBox="0 0 40 40"><use href="#i-breaker"/></svg></span><b>3</b><span>breakers</span></li>
+          <li class="tally-item tally--pothole"><span class="token token--pothole token--sm"><svg viewBox="0 0 40 40"><use href="#i-pothole"/></svg></span><b>2</b><span>potholes</span></li>
+          <li class="tally-item tally--bump"><span class="token token--bump token--sm"><svg viewBox="0 0 40 40"><use href="#i-bump"/></svg></span><b>4</b><span>bumps</span></li>
+        </ul>
+      </div>
+      <div class="controls">
+        <button class="btn-hold" type="button" aria-label="Hold to stop recording">
+          <span class="hold-ring" aria-hidden="true"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19" class="track"/><circle cx="22" cy="22" r="19" class="fill"/><rect x="15" y="15" width="14" height="14" rx="4" class="stopsq"/></svg></span>
+          <span class="btn-hold-text"><b>Hold to stop</b><small>keep pressed 2 s</small></span>
+        </button>
+        <button class="btn-speak is-on" type="button" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" /><path d="M15.5 8.6a4.6 4.6 0 0 1 0 6.8M18.2 6a8.3 8.3 0 0 1 0 12" fill="none" stroke-width="2.2" stroke-linecap="round"/></svg>
+          <span>Speak<small>On</small></span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ============ SURVEY label pad ============ -->
+    <section class="pad" id="pad" aria-label="Survey label pad">
+      <div class="pad-head">
+        <h1>Label the road</h1>
+        <span class="pad-sub">Passenger taps · 31 labels</span>
+      </div>
+
+      <div class="stretch">
+        <button class="stretch-btn stretch--good is-on" type="button" aria-pressed="true">
+          <span class="stretch-top"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke-width="2.6"/><path d="M7.8 12.3l2.9 2.8 5.6-5.8" fill="none" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Good road</span>
+          <span class="stretch-state"><i class="live-dot"></i>ON · <b>01:42</b></span>
+        </button>
+        <button class="stretch-btn stretch--bad" type="button" aria-pressed="false">
+          <span class="stretch-top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 16l3-3 3 3 3-3 3 3 3-3 3 3" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Bad road</span>
+          <span class="stretch-state">Tap to start</span>
+        </button>
+      </div>
+
+      <div class="taps">
+        <button class="tap tap--breaker" type="button">
+          <span class="tap-count">7</span>
+          <span class="token token--breaker token--xl token--ink"><svg viewBox="0 0 40 40"><use href="#i-breaker"/></svg></span>
+          <span class="tap-label">Speed breaker</span>
+        </button>
+        <button class="tap tap--pothole" type="button">
+          <span class="tap-count">3</span>
+          <span class="token token--pothole token--xl token--ink"><svg viewBox="0 0 40 40"><use href="#i-pothole"/></svg></span>
+          <span class="tap-label">Pothole</span>
+        </button>
+      </div>
+
+      <div class="pad-foot">
+        <button class="btn-undo" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7L4.5 11.5 9 16" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 11.5h9.5a5 5 0 0 1 0 10H12" fill="none" stroke-width="2.6" stroke-linecap="round"/></svg>
+          <span>Undo<small>Pothole · 4 s ago</small></span>
+        </button>
+        <button class="btn-hold btn-hold--compact" type="button" aria-label="Hold 2 seconds to stop survey">
+          <span class="hold-ring" aria-hidden="true"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19" class="track"/><circle cx="22" cy="22" r="19" class="fill"/><rect x="15" y="15" width="14" height="14" rx="4" class="stopsq"/></svg></span>
+          <span class="btn-hold-text"><b>Hold 2 s to stop</b></span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ============ CRASH overlay ============ -->
+    <section class="crash" id="crash" role="alertdialog" aria-labelledby="crashTitle" aria-describedby="crashDesc">
+      <div class="crash-rings" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="crash-top">
+        <span class="crash-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2l9.3 16.3H2.7z" fill="none" stroke-width="2.6" stroke-linejoin="round"/><path d="M12 9.6v4.6" stroke-width="2.8" stroke-linecap="round"/><circle cx="12" cy="17" r="1.6" stroke="none"/></svg>Hard impact</span>
+        <h1 id="crashTitle">Crash detected</h1>
+        <p id="crashDesc">Alerting your emergency contacts in</p>
+      </div>
+      <div class="countdown" aria-label="30 seconds left">
+        <svg viewBox="0 0 240 240" aria-hidden="true">
+          <circle cx="120" cy="120" r="106" class="cd-track"/>
+          <circle cx="120" cy="120" r="106" class="cd-fill"/>
+        </svg>
+        <span class="cd-num">30</span>
+        <span class="cd-unit">seconds</span>
+      </div>
+      <div class="crash-loc">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5s-7-6.2-7-11.6a7 7 0 0 1 14 0c0 5.4-7 11.6-7 11.6z"/><circle cx="12" cy="9.8" r="2.6" class="hole"/></svg>
+        <span><b>Kasturba Road, near Cubbon Park</b><small>12.9731° N, 77.5960° E · ±4 m · 22:41</small></span>
+      </div>
+      <button class="btn-ok" type="button">I'm OK</button>
+      <button class="btn-send" type="button">Send alert now</button>
+    </section>
+  </main>
+</div>
+
+<!-- Icon sprite: chunky geometric tokens, drawn on a 40-grid, rounded joins, one ink colour -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <!-- speed breaker: a fat hump on a road line -->
+    <symbol id="i-breaker" viewBox="0 0 40 40">
+      <path d="M7 27.5h26" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round"/>
+      <path d="M10.5 27.5c1.6-8.6 5-12.4 9.5-12.4s7.9 3.8 9.5 12.4z" fill="currentColor"/>
+    </symbol>
+    <!-- pothole: a lumpy hole with a crack -->
+    <symbol id="i-pothole" viewBox="0 0 40 40">
+      <path d="M9.5 22.5c0-4.6 4.4-7.6 10.8-7.6 6.2 0 10.2 3 10.2 7 0 4.3-4.2 6.7-10.4 6.7-6.4 0-10.6-1.9-10.6-6.1z" fill="currentColor"/>
+      <path d="M22 14.6l2.6-4.4M27.4 16.4l3.6-2.2" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>
+    </symbol>
+    <!-- small bump: a little dome -->
+    <symbol id="i-bump" viewBox="0 0 40 40">
+      <path d="M9 26h22" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round"/>
+      <path d="M14.5 26c.8-4.6 2.8-6.6 5.5-6.6s4.7 2 5.5 6.6z" fill="currentColor"/>
+    </symbol>
+  </defs>
+</svg>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
