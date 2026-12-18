@@ -136,7 +136,8 @@ async function runTheme(browser, theme) {
     let row = await waitListed(page, surveyId);
     check(await row.count() === 1, `[${theme}] survey drive is in Past drives`);
     check((await row.getAttribute('data-stage')) === 'survey', `[${theme}] listed with stage survey`);
-    check((await row.textContent()).includes('this phone') && (await row.textContent()).includes(`E2E ${theme} phone`), `[${theme}] listed as this phone, with its name`);
+    check((await row.textContent()).toLowerCase().includes('this phone') && (await row.textContent()).includes(`E2E ${theme} phone`)
+      && (await row.getAttribute('data-mine')) === '1', `[${theme}] listed as this phone (accent bar), with its name`);
     await page.locator('[data-testid="filter-phone"]').first().click();
     await sleep(800);
     check(await page.locator(`[data-testid="past-drive"][data-drive="${surveyId}"]`).count() === 1, `[${theme}] filter "this phone" keeps it`);

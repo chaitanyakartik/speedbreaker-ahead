@@ -86,5 +86,6 @@
 }
 
 /* offline-detector marks (drive detail): a dashed ring around a smaller icon, to the right of the road */
-.sba-mark--detection { padding: 3px; border-radius: 50%; border: 2px dashed var(--sba-text); background: color-mix(in srgb, var(--sba-bg) 70%, transparent); }
+/* passenger taps are hollow / dashed in every theme, so the detector gets a solid rounded square: a different shape */
+.sba-mark--detection { padding: 3px; border-radius: 9px; border: 2px solid var(--sba-text); background: color-mix(in srgb, var(--sba-bg) 75%, transparent); }
 .sba-mark--detection .sba-mark__sev { display: none; }
