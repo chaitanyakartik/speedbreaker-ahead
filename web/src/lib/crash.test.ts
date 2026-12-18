@@ -230,6 +230,35 @@ describe('CrashDetector: stays quiet', () => {
     expect(run('car', st)).toEqual([]);
   });
 
+  it('a breaker clipping a 2 g phone, then an ordinary stop (30 -> 0 km/h in 3 s), is not a crash', () => {
+    const st = new Stream(mulberry32(10));
+    ride(st, 10_000, () => 30, 0.05, 4);
+    for (let k = 0; k < 4; k++) st.pushRaw(0, 2 * G, 2 * G, 60, 30);
+    ride(st, 3000, (t) => Math.max(0, 30 - t / 100), 0.05, 4);
+    st.hold(MOUNT, 10_000, 0, 0.02, 1);
+    expect(run('car', st)).toEqual([]);
+  });
+
+  it('a 4.2 g breaker spike on a two-wheeler, then an ordinary stop, is not a crash', () => {
+    const st = new Stream(mulberry32(11));
+    ride(st, 10_000, () => 30);
+    for (const gl of [1.8, 4.2, 2.4, 0.6]) st.push(scale(MOUNT, gl), 120, 30, 0.05, 10);
+    ride(st, 3000, (t) => Math.max(0, 30 - t / 100));
+    st.hold(MOUNT, 10_000, 0, 0.02, 1);
+    expect(run('two_wheeler', st)).toEqual([]);
+  });
+
+  it('a measured 8 g hit then the vehicle stopping is still an impact (speed drop confirms a hard hit)', () => {
+    const st = new Stream(mulberry32(12));
+    ride(st, 10_000, () => 40);
+    for (const gl of [3, 8, 5, 2]) st.push(scale(MOUNT, gl), 60, 40, 0.05, 10);
+    ride(st, 2000, (t) => Math.max(0, 40 - t / 50));
+    st.hold(MOUNT, 10_000, 0, 0.02, 1);
+    const e = run('car', st);
+    expect(e.map((x) => x.kind)).toEqual(['impact']);
+    expect(e[0].reasons).toContain('speed_drop');
+  });
+
   it('a phone resting flat whose quantized z repeats exactly at 1 g is not a clipped plateau', () => {
     const st = new Stream(mulberry32(11));
     for (let k = 0; k < 3000; k++) st.pushRaw(0, 0, G, 0, 0);

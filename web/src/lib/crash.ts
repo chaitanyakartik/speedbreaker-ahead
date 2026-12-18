@@ -4,7 +4,8 @@
 //      moving, the settle branch alone is not enough (a bike hopping a breaker free-falls, lands at 2+ g and keeps going
 //      level): the orientation change is then required.
 //  (b) vehicle crash: an impact >= 4 g (two-wheeler) / 5 g (car) confirmed by a tumble (gyro > 250 deg/s within 1 s),
-//      a persistent (2 s) orientation change > 60 deg, or GPS speed falling from >= 15 to < 5 km/h within 6 s.
+//      a persistent (2 s) orientation change > 60 deg, or GPS speed falling from >= 15 to < 5 km/h within 6 s. The speed
+//      drop alone only counts for a measured peak >= 1.5x the threshold (a breaker then a normal stop must not fire).
 // Many Android phones clip devicemotion at 2-4 g per axis: an axis repeating the same value >= 3 samples above
 // clip_min_g counts as a strong impact (it meets the vehicle impact threshold) but still needs a (b) confirmation.
 // The verdict is deferred: the detector holds one candidate and emits from a later push(), with t_mono_ms = impact time.
@@ -37,6 +38,9 @@ export const CRASH_PARAMS = {
   speed_before_kmh: 15,
   speed_after_kmh: 5,
   speed_drop_within_ms: 6000,
+  // A speed drop alone confirms only a clearly hard hit: peak >= this x the vehicle threshold, measured (not a clipped
+  // plateau). A breaker that clips the sensor (or just passes 4 g on a bike) followed by an ordinary stop is not a crash.
+  speed_drop_min_factor: 1.5,
   // clipping
   clip_min_g: 1.9,              // floor: quantized sensors repeat values at rest
   clip_run: 3,
@@ -267,7 +271,8 @@ export class CrashDetector {
     const strong = c.peak_g >= vthr || c.clipped;
     const tumble = c.gyroMax != null && c.gyroMax > P.tumble_dps && c.rotDeg >= P.tumble_min_rot_deg;
     const speedDrop = c.speedBefore != null && c.speedBefore >= P.speed_before_kmh && c.speedMin != null && c.speedMin < P.speed_after_kmh;
-    const vehicleOk = strong && (tumble || c.orientPersist || speedDrop);
+    const hardHit = !c.clipped && c.peak_g >= vthr * P.speed_drop_min_factor;
+    const vehicleOk = strong && (tumble || c.orientPersist || (speedDrop && hardHit));
     // (a) fall
     const fallImpact = c.freefall_ms >= P.freefall_min_ms && c.peak_g >= P.fall_impact_g;
     const fallOrient = c.fallOrientPersist || (c.settleOrient != null && c.settleOrient > P.fall_orient_deg);
@@ -279,7 +284,7 @@ export class CrashDetector {
       if (c.freefall_ms) reasons.push(`freefall_${Math.round(c.freefall_ms)}ms`);
       reasons.push(`peak_${c.peak_g.toFixed(1)}g`);
       if (c.clipped) reasons.push('clipped');
-      if (strong) reasons.push(`impact>=${vthr}g`);
+      if (c.peak_g >= vthr) reasons.push(`impact>=${vthr}g`);
       if (tumble) reasons.push('tumble');
       if (c.orientPersist) reasons.push('orientation_persist');
       else if (fallOrient) reasons.push('orientation_change');
