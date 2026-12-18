@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { deleteDrive, listDrives, type DriveRec } from '../lib/idb';
 import {
-  forgetUpload, getAuto, getPasscode, isUploading, retryLabel, setAuto, setPasscode, startUpload, stateLabel,
+  canUpload, forgetUpload, getAuto, getPasscode, isUploading, retryLabel, setAuto, setPasscode, startUpload, stateLabel,
   subscribeUploads, summaryLabel, uploadStore, type UploadRec,
 } from '../lib/uploader';
 import { finalizeDrive, isLive, useRecorder } from '../lib/recorder';
@@ -146,7 +146,7 @@ export function UploadPanel({ driveId, disabled, showState }: { driveId: string;
   const running = isUploading(driveId);
   const go = () => {
     setErr(null);
-    if (!getPasscode()) { setNeedPass(true); return; }
+    if (!canUpload()) { setNeedPass(true); return; }
     setNeedPass(false);
     startUpload(driveId).catch((e) => setErr(String((e as Error)?.message ?? e)));
   };

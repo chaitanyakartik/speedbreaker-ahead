@@ -8,14 +8,20 @@ import { controlsLocked, setStatus, useStatus } from '../lib/status';
 import { chime, loadClips, mutedFor, play, resumeAudio, setMutedUntil, stopAll, unlockAudio, voiceLabel } from '../lib/audio';
 import { cachedPack, fmtAge, isSimulated, loadPack, packAgeMs, type Pack } from '../lib/pack';
 import { createWarner, fmtDistance, type Fix, type Screen, type Utterance, type Warner } from '../lib/warner';
-import { finiteOrNull } from '../lib/geo';
+import { onGpsFix, startGps, stopGps } from '../lib/gps';
+import { requestMotionPermission } from '../lib/sensors';
+import { crash } from '../lib/crashsession';
+import type { GpsFix } from '../lib/recorder';
+import { StageTag } from '../components/StageTag';
+import { PageHead, loadPrefs } from './ui';
 
 const MUTE_MS = 60_000;     // SPEC §3.1: tap anywhere mutes for 60 s
 const STOP_HOLD_MS = 2000;  // SPEC §3.1: 2 s long-press in a corner stops
 const CORNER_PX = 96;
 
-const AMBER = '#FFB000';
-const DIM = '#7a7a7a';
+// Theme tokens (theme/themes.ts): the warning colour is the theme's breaker colour, quiet text its tertiary text.
+const AMBER = 'var(--sba-breaker)';
+const DIM = 'var(--sba-text-3)';
 
 /** Play what the warner asked for. Shared by /drive and /demo. */
 export function playUtterances(us: Utterance[]) {
@@ -30,7 +36,7 @@ export function WarnScreen({ screen, fill = 'viewport' }: { screen: Screen | nul
   const H = fill === 'viewport' ? 'vh' : 'cqh';
   const W = fill === 'viewport' ? 'vw' : 'cqw';
   const wrap: CSSProperties = {
-    background: '#000', color: AMBER, display: 'flex', flexDirection: 'column', alignItems: 'center',
+    background: 'var(--sba-bg)', color: AMBER, fontFamily: 'var(--sba-font-ui)', display: 'flex', flexDirection: 'column', alignItems: 'center',
     justifyContent: 'center', textAlign: 'center', width: '100%', height: '100%', overflow: 'hidden',
     fontFeatureSettings: '"tnum"', containerType: fill === 'box' ? 'size' : undefined,
   } as CSSProperties;
@@ -72,9 +78,6 @@ export function WarnScreen({ screen, fill = 'viewport' }: { screen: Screen | nul
 
 type Phase = 'idle' | 'starting' | 'on' | 'nopack';
 
-function nonNeg(v: number | null | undefined): number | null {
-  return v == null || !Number.isFinite(v) || v < 0 ? null : v;
-}
 
 export function Drive() {
   const st = useStatus();
@@ -84,7 +87,7 @@ export function Drive() {
   const [note, setNote] = useState<string>('');
   const [, tick] = useState(0);
   const warner = useRef<Warner | null>(null);
-  const watchId = useRef<number | null>(null);
+  const gpsUnsub = useRef<(() => void) | null>(null);
   const lock = useRef<WakeLockSentinel | null>(null);
   const holdTimer = useRef<number | null>(null);
   const held = useRef(false);
@@ -110,13 +113,9 @@ export function Drive() {
     }).catch(() => setStatus({ wakeLock: 'lost' }));
   }
 
-  function onPosition(p: GeolocationPosition) {
-    const c = p.coords;
-    const fix: Fix = {
-      lat: c.latitude, lon: c.longitude, speed_mps: nonNeg(c.speed), heading_deg: nonNeg(c.heading), // iOS sends -1 for unknown
-      acc_m: finiteOrNull(c.accuracy), t_ms: p.timestamp || Date.now(),
-    };
-    setStatus({ gpsAccM: fix.acc_m, speedKmh: fix.speed_mps == null ? null : fix.speed_mps * 3.6 });
+  function onGps(g: GpsFix) {
+    // gps.ts already published speed + accuracy to the status store (and drops negative iOS speed/heading)
+    const fix: Fix = { lat: g.lat, lon: g.lon, speed_mps: g.speed_mps, heading_deg: g.heading_deg, acc_m: g.acc_m, t_ms: g.t_epoch_ms || Date.now() };
     setNote((n) => (n.startsWith('GPS:') ? '' : n)); // a fix arrived: clear a transient GPS error
     const w = warner.current;
     if (!w) return;
@@ -128,11 +127,12 @@ export function Drive() {
   function start() {
     unlockAudio(); // 1. synchronously, inside the tap, before any await (iOS)
     requestWakeLock(); // 2. no await before it
-    if ('geolocation' in navigator && watchId.current == null) { // 3.
-      watchId.current = navigator.geolocation.watchPosition(onPosition,
-        (e) => setNote(`GPS: ${e.message || 'permission denied or unavailable'}`),
-        { enableHighAccuracy: true, maximumAge: 0 });
-    } else if (!('geolocation' in navigator)) setNote('This browser has no GPS (geolocation).');
+    void requestMotionPermission(); // 3. motion (iOS asks inside the tap) for crash detection
+    if ('geolocation' in navigator) { // 4. the shared GPS watch (gps.ts), so the crash alert has a position too
+      if (!gpsUnsub.current) gpsUnsub.current = onGpsFix(onGps);
+      startGps();
+    } else setNote('This browser has no GPS (geolocation).');
+    crash.enable(loadPrefs().vehicle); // 5. crash detection while warnings run (CrashOverlay is mounted in App)
     setPhase('starting');
     const gen = ++startGen.current;
     void (async () => { // 4. pack + every clip into memory
@@ -151,8 +151,9 @@ export function Drive() {
 
   function stop() {
     startGen.current++;
-    if (watchId.current != null) navigator.geolocation?.clearWatch(watchId.current);
-    watchId.current = null;
+    gpsUnsub.current?.(); gpsUnsub.current = null;
+    stopGps();
+    if (crash.enabled) crash.disable();
     warner.current = null;
     stopAll();
     lock.current?.release().catch(() => {});
@@ -190,30 +191,29 @@ export function Drive() {
 
   if (phase === 'idle' || phase === 'nopack') {
     return (
-      <div class="page" style="background:#000;min-height:100vh">
-        <h2 style="margin-top:0">Drive with warnings</h2>
-        <p style="color:var(--dim)">Set this up before you drive. While moving, it only talks. A passenger handles muting:
-          tap anywhere to mute for 60 s; hold a corner for 2 s to stop.</p>
-        <p style="color:var(--dim)">Advice from past passes, not a safety limit. Obey road signs and conditions.</p>
-        <div class="card">
+      <main class="app" data-testid="warn-setup">
+        <PageHead back={locked ? undefined : '/'} title="Warn" sub={<><StageTag stage="warn" /><span>Spoken warnings before each mapped breaker</span></>} />
+        <div class="app-card">
+          <p style="margin-top:0">Set this up before you drive. While moving, it only talks. A passenger handles muting:
+            tap anywhere to mute for 60 s; hold a corner for 2 s to stop. Crash detection is on while warnings run.</p>
+          <p class="app-note" style="margin-bottom:0">Advice from past passes, not a safety limit. Obey road signs and conditions.</p>
+        </div>
+        <div class="app-card" data-testid="warn-pack">
           {pack
-            ? <>Cached pack: {pack.hazards.length} hazards · {fmtAge(packAgeMs(pack))}{isSimulated(pack) && <> · <span class="label-sim">SIMULATED</span></>}</>
-            : 'No pack cached yet: Start fetches it (needs the network once).'}
+            ? <>Cached hazard pack: <b>{pack.hazards.length}</b> hazards · {fmtAge(packAgeMs(pack))}{isSimulated(pack) && <> · <span class="label-sim">SIMULATED</span></>}</>
+            : 'No pack on this phone yet: Start fetches it (needs the network once).'}
         </div>
-        {phase === 'nopack' && <div class="card" style="border-color:var(--red)">No hazard pack: the server is not reachable and none is cached. Connect once and try again.</div>}
-        {note && <p style="color:var(--amber)">{note}</p>}
-        <div class="row">
-          <button class="primary" style="font-size:22px;padding:18px 28px" disabled={locked} onClick={start}>Start warnings</button>
-          <a href={locked ? undefined : '/'} aria-disabled={locked} style={locked ? 'opacity:.4;pointer-events:none' : ''}>Home</a>
-        </div>
-        {locked && <p style="color:var(--dim)">Controls are locked above 10 km/h.</p>}
-      </div>
+        {phase === 'nopack' && <div class="app-card app-err">No hazard pack: the server is not reachable and none is cached. Connect once and try again.</div>}
+        {note && <p class="app-note">{note}</p>}
+        <button type="button" class="app-btn app-btn--primary app-btn--wide app-btn--big" disabled={locked} onClick={start} data-testid="warn-start">Start warnings</button>
+        {locked && <p class="app-note">Controls are locked above 10 km/h.</p>}
+      </main>
     );
   }
 
   return (
     <div
-      style="position:fixed;inset:0;background:#000;touch-action:none;user-select:none;-webkit-user-select:none"
+      style="position:fixed;inset:0;background:var(--sba-bg);font-family:var(--sba-font-ui);touch-action:none;user-select:none;-webkit-user-select:none"
       onPointerDown={onDown}
       onPointerUp={onUp}
       onPointerCancel={() => { if (holdTimer.current != null) clearTimeout(holdTimer.current); }}
@@ -228,7 +228,7 @@ export function Drive() {
           </div>
         : <WarnScreen screen={screen} />}
       {note && <div style={`position:absolute;bottom:28px;left:0;right:0;text-align:center;color:${DIM};font-size:12px`}>{note}</div>}
-      <div style={`position:absolute;bottom:6px;left:0;right:0;text-align:center;color:#444;font-size:11px`}>
+      <div style={`position:absolute;bottom:6px;left:0;right:0;text-align:center;color:var(--sba-text-3);font-size:11px`}>
         tap = mute 60 s · hold a corner 2 s = stop
       </div>
     </div>

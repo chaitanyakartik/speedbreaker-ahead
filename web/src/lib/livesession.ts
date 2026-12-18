@@ -163,7 +163,8 @@ class LiveSession {
     const quiet = ev.tags.some((t) => t.startsWith('quiet:'));
     if (!quiet) {
       try { navigator.vibrate?.(ev.grade >= 3 ? [60, 40, 60] : 40); } catch { /* iOS none */ }
-      if (this.speak) this.say(`${kindWord(ev.kind)}, grade ${ev.grade}`);
+      // Speech only for notable events (breakers; owner 12-18); the rest stay silent marks + a buzz.
+      if (this.speak && ev.notable) this.say(`${kindWord(ev.kind)}, grade ${ev.grade}`);
     }
     this.emit();
   }

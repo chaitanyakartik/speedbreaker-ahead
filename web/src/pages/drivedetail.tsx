@@ -1,0 +1,101 @@
+// /drives/:id: one past drive from the server (GET /v1/drives/{id}, docs/CONTRACTS.md §14) on the themed map, north-up
+// and fitted to the track: the track line, the passenger's taps (hollow), live detector events and offline detections
+// (filled), each source switchable in the legend; the summary; Export if the drive is still on this phone.
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { Map as MlMap } from 'maplibre-gl';
+import { driveIdFromPath } from '../app';
+import { useTheme } from '../theme/theme';
+import { LiveMap, type MapMark } from '../components/LiveMap';
+import { HazardIcon } from '../components/icons';
+import { StageTag } from '../components/StageTag';
+import { AuthRequiredError, getDrive, type DriveDetail } from '../lib/drivesapi';
+import { boundsOf, detailMarks, trackLonLat } from '../lib/marks';
+import { getDrive as getLocalDrive } from '../lib/idb';
+import { shortDeviceId } from '../lib/device';
+import { ExportPanel } from './drives';
+import { PageHead, statusWord } from './ui';
+
+type Src = MapMark['source'];
+
+export function DriveDetailPage() {
+  const t = useTheme();
+  const id = driveIdFromPath(location.pathname) ?? '';
+  const [d, setD] = useState<DriveDetail | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [local, setLocal] = useState(false);
+  const [show, setShow] = useState<Record<Src, boolean>>({ label: true, live: true, detection: true });
+  const [ready, setReady] = useState(false);
+  const map = useRef<MlMap | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    getDrive(id).then((r) => { if (live) setD(r); }, (e) => { if (live && !(e instanceof AuthRequiredError)) setErr((e as Error).message); });
+    getLocalDrive(id).then((r) => { if (live) setLocal(!!r); }, () => {});
+    return () => { live = false; };
+  }, [id]);
+
+  const track = useMemo(() => (d ? trackLonLat(d.track) : []), [d]);
+  const marks = useMemo(() => (d ? detailMarks(d) : []), [d]);
+  const shown = useMemo(() => marks.filter((m) => show[m.source]), [marks, show]);
+  const n = (s: Src) => marks.filter((m) => m.source === s).length;
+
+  // fit the camera to everything once both the map and the data are there
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready || !d) return;
+    const b = boundsOf([...track, ...marks.map((x) => [x.lon, x.lat] as [number, number])]);
+    if (b) m.fitBounds(b, { padding: 48, maxZoom: 17, duration: 0 });
+  }, [ready, d]);
+
+  const s = d?.drive;
+  const det = s?.n_detections;
+  const nDet = det ? det.breaker + det.bump_unknown + det.bump + det.rough_stretch + det.rumble : null;
+  const start: [number, number] | undefined = track[0];
+  return (
+    <main class="app" data-testid="drive-detail">
+      <PageHead back="/" title={s ? new Date(s.started_at ?? 0).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Drive'}
+        sub={s && <><StageTag stage={s.stage} /><span class="app-pill" data-s={s.status}>{statusWord(s.status)}</span>
+          <span>{s.device_name || `Phone ${shortDeviceId(s.device_id)}`}</span></>} />
+      {err && <p class="app-err">Could not load this drive: {err}</p>}
+      {!d && !err && <p class="app-note">Loading…</p>}
+      {d && (
+        <>
+          <div class="dd-map" data-testid="dd-map" data-track-points={track.length} data-marks-label={n('label')} data-marks-live={n('live')}
+            data-marks-detection={n('detection')} data-map-ready={ready ? '1' : '0'}>
+            {track.length || marks.length ? (
+              <LiveMap fix={null} follow={false} headingUp={false} pitch={0} zoom={15} center={start} track={track} marks={shown}
+                showRecenter={false} freshMs={0} onReady={(m) => { map.current = m; setReady(true); }} />
+            ) : <div class="app-empty" style="margin:16px">No GPS positions in this drive.</div>}
+          </div>
+          <div class="dd-legend" role="group" aria-label="Show on map">
+            <span class="app-chip is-on" aria-hidden="true"><span class="dd-trackkey" />Track</span>
+            {([['label', 'Your taps', 'hollow'], ['live', 'Live detector', 'filled'], ['detection', 'Offline detector', 'filled']] as const).map(([src, txt, v]) => (
+              <button type="button" class={`app-chip${show[src] ? ' is-on' : ''}`} aria-pressed={show[src]} onClick={() => setShow({ ...show, [src]: !show[src] })} data-testid={`dd-src-${src}`}>
+                <HazardIcon kind={src === 'detection' ? 'bump' : 'breaker'} variant={v} size={t === 'sign' ? 22 : 18} theme={t} />{txt}<small>{n(src)}</small>
+              </button>
+            ))}
+          </div>
+          <div class="dd-grid">
+            <div><b>{s!.minutes != null ? s!.minutes.toFixed(1) : '—'}</b><span>minutes</span></div>
+            <div><b>{s!.km != null ? s!.km.toFixed(2) : '—'}</b><span>km</span></div>
+            <div><b>{s!.n_live_events}</b><span>live events</span></div>
+            <div><b>{s!.n_labels.breaker}</b><span>breakers tapped</span></div>
+            <div><b>{s!.n_labels.pothole}</b><span>potholes tapped</span></div>
+            <div><b>{nDet ?? '—'}</b><span>detections</span></div>
+          </div>
+          {det && (
+            <p class="app-note">Offline detector: {det.breaker} breaker, {det.bump_unknown + det.bump} bump, {det.rough_stretch} rough stretch, {det.rumble} rumble.
+              {' '}Road stretches tapped: {s!.n_labels.road_good} good, {s!.n_labels.road_bad} bad.</p>
+          )}
+          <dl class="dd-kv app-card">
+            <dt>Vehicle</dt><dd>{typeof s!.vehicle === 'string' ? s!.vehicle : (s!.vehicle as { class?: string } | null)?.class ?? '—'}{s!.mount ? ` · ${s!.mount}` : ''}</dd>
+            <dt>Phone</dt><dd>{s!.device_name ?? '—'} <span class="app-note">({shortDeviceId(s!.device_id)})</span></dd>
+            <dt>Drive id</dt><dd class="mono" style="font-size:13px">{s!.drive_id}</dd>
+            {s!.simulated && <><dt>Data</dt><dd><span class="label-sim">SIMULATED</span></dd></>}
+          </dl>
+          {local && <div class="app-card"><h3 class="app-h3">Still on this phone</h3><ExportPanel driveId={id} /></div>}
+        </>
+      )}
+    </main>
+  );
+}
