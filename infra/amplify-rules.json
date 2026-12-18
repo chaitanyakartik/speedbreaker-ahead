@@ -1,0 +1,6 @@
+[
+  {"source": "/v1/<*>", "target": "__API__/v1/<*>", "status": "200"},
+  {"source": "/packs/<*>", "target": "__API__/v1/packs/<*>", "status": "200"},
+  {"source": "/voice/<*>", "target": "__API__/v1/voice/<*>", "status": "200"},
+  {"source": "</^[^.]+$|\\.(?!(css|gif|ico|jpg|js|mjs|png|txt|svg|woff|woff2|ttf|map|json|mp3|wav|m4a|webmanifest|html)$)([^.]+$)/>", "target": "/index.html", "status": "200"}
+]

@@ -36,7 +36,10 @@ already work.
 > uses **Amazon Location Service Maps v2** via the `SbaMaps` API-key stack. SbaWeb stays in the code for when CloudFront
 > is allowed. See LEARNINGS 2026-12-18. Packs (and voice) have no CloudFront either: the API serves them at
 > `/v1/packs/<*>` (`/v1/voice/<*>`) from the public bucket, and Amplify needs a `/packs/<*>` → `<api>/v1/packs/<*>`
-> rewrite (200) placed before the SPA rule (CONTRACTS §14).
+> rewrite (200) placed before the SPA rule (CONTRACTS §14). The rules live in `infra/amplify-rules.json` (/v1, /packs,
+> /voice, then the SPA rule last) and `tools/amplify_deploy.sh` applies them (`aws amplify update-app --custom-rules`) on
+> every deploy, so they are versioned. The Location key's referers are only `https://main.d1ffa2n9l81sv7.amplifyapp.com/*`
+> plus ngrok/localhost (infra/stacks/maps_stack.py), not every amplifyapp.com site.
 > `amplify_deploy.sh` builds into `build/amplify-dist` (override with `SBA_WEB_OUT`), never `web/dist`, which the local
 > preview serves. **Deploy order:** SSM `/sba/login` + `/sba/auth-secret` (created 2026-12-19), then `cdk deploy SbaCompute`
 > (login routes + the SSM ARN fix), then the Amplify rules, then the web: the new web gates every page on `/v1/auth/login`.

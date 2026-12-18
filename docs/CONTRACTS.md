@@ -281,4 +281,5 @@ phone's uploader polls. 404 for an unknown id.
 (`pub/packs/…`, `pub/voice/…` through the Storage port: the public bucket on AWS, `$SBA_DATA_DIR/public` locally), no
 auth, content type from the extension (`.m4a` = `audio/mp4`), `cache-control: no-cache` on `latest.json` and
 `manifest.json`; missing or a bad key (`..`) → 404. With no CloudFront on this account, the Amplify host rewrites
-`/packs/<*>` → `<api>/v1/packs/<*>` (and may do the same for `/voice/<*>`), ahead of the SPA rule.
+`/packs/<*>` → `<api>/v1/packs/<*>` and `/voice/<*>` → `<api>/v1/voice/<*>`, ahead of the SPA rule
+(`infra/amplify-rules.json`, applied by `tools/amplify_deploy.sh`).

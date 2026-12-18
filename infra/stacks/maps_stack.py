@@ -10,8 +10,9 @@ from aws_cdk import aws_location as location
 from constructs import Construct
 
 REFERERS = [
-    "https://*.amplifyapp.com/*",     # Amplify Hosting (main.<appId>.amplifyapp.com)
-    "https://*.cloudfront.net/*",     # SbaWeb, once CloudFront is allowed
+    # Only this app's Amplify domain: a wildcard would let any Amplify-hosted site bill tiles to this account. Add the
+    # SbaWeb CloudFront domain here once CloudFront is allowed.
+    "https://main.d1ffa2n9l81sv7.amplifyapp.com/*",
     "https://*.ngrok-free.app/*",     # laptop preview over ngrok
     "http://localhost:*/*", "http://127.0.0.1:*/*",
 ]
