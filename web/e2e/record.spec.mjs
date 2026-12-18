@@ -90,7 +90,8 @@ try {
   await installPump();
   const jolt = (n = 6) => page.evaluate((k) => { window.__jolt = k; }, n);
 
-  if (ON_ROUTE) await page.locator('.toggle input').check();
+  // the checkbox is "Hide GPS near start and end" (privacy trim, off by default since 2026-12-18)
+  if (!ON_ROUTE) await page.locator('.toggle input').check();
   await page.getByTestId('start').click();
   await page.getByTestId('dashcam-yes').click();
   await page.getByTestId('peak').waitFor();
@@ -216,7 +217,8 @@ try {
   await page.goto(`${URL_BASE}/drives`);
   await page.getByTestId('drive-row').first().waitFor();
   const rowText = await page.getByTestId('drive-row').first().textContent();
-  check(rowText.includes(drive.drive_id) && rowText.includes('on phone'), '/drives lists the drive as on phone');
+  // logged in, so recorder.stop() auto-uploads: the row may already say uploading/processing/processed
+  check(rowText.includes(drive.drive_id) && /on phone|uploading|processing|processed|uploaded/.test(rowText), '/drives lists the drive (on phone or auto-uploaded)');
 
   // ---------- crash recovery: record ~12 s, reload mid-drive, finalise from /drives, export ----------
   if ((process.env.SBA_E2E_RECOVERY ?? '1') !== '0') {

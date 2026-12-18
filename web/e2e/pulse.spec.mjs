@@ -159,7 +159,7 @@ try {
   }, TILT_DEG);
   const jolt = (n = 6) => page.evaluate((k) => { window.__jolt = k; }, n);
 
-  if (!SOAK) await page.locator('.toggle input').check();
+  if (SOAK) await page.locator('.toggle input').check(); // the checkbox is the privacy trim (off by default since 12-18)
   await page.getByTestId('start').click();
   await page.getByTestId('dashcam-yes').click();
   await page.getByTestId('peak').waitFor();

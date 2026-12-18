@@ -180,7 +180,7 @@ try {
     }, 1000 / 60);
   }, { tiltDeg: TILT_DEG, sigma: FLAT_SIGMA });
 
-  await page.locator('.toggle input').check(); // start is on the test route: keep GPS (no privacy trim)
+  // start is on the test route: keep GPS (the privacy-trim checkbox stays off, its default)
 
   // ---------- 1. calibrate before Start ----------
   await page.getByTestId('cal-arm').click();
