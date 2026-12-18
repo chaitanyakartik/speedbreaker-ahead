@@ -11,10 +11,19 @@
 // The passcode (x-sba-passcode) is typed once on the phone and kept in localStorage, never in the bundle. It is sent to
 // the API origin only; a chunk URL on any other origin (an S3 presigned PUT) never sees it.
 //
+// Logged in (auth.ts): every API call and the local blob PUT carry `Authorization: Bearer <token>` INSTEAD of the
+// passcode (the server takes either), so a logged-in phone needs no passcode. The token, like the passcode, never goes
+// to a presigned URL on another origin (S3 refuses a request with both a query signature and an Authorization header).
+// A JSON 401 from the API while a token was sent clears the token (login expired) and fails with that reason.
+// Auto upload: recorder.stop() calls autoUploadOnStop(id) after a successful finalise; when logged in it stores a
+// queued record for that drive and starts it if online (offline: the `online` event resumes it).
+//
 // The core (`runUpload`) takes every side effect as a dependency, so `uploader.test.ts` drives it with a fake fetch.
 
+import { useEffect, useState } from 'preact/hooks';
 import { getChunks, getDrive, listDrives } from './idb';
 import { setStatus } from './status';
+import { getToken, handleAuthStatus } from './auth';
 
 export type UpPhase = 'queued' | 'uploading' | 'completing' | 'processing' | 'processed' | 'failed';
 
@@ -61,6 +70,10 @@ export interface UploadDeps {
   /** location.origin of the page; relative apiBase values resolve against it. */
   pageOrigin: string;
   passcode: () => string | null;
+  /** Bearer token when logged in (sent instead of the passcode). Optional: no token = passcode only. */
+  token?: () => string | null;
+  /** Called when the API answered 401 to a request that carried the token (auth.ts drops it). */
+  onAuthRejected?: () => void;
   loadDrive: (id: string) => Promise<DriveSource | null>;
   store: UploadStore;
   sleep: (ms: number) => Promise<void>;
@@ -114,17 +127,19 @@ export function sendsPasscode(chunkUrl: string, apiBase: string, pageOrigin: str
 
 /** Headers for the chunk PUT: what the API returned, plus ngrok and (local blob route only) the passcode. */
 export function chunkPutHeaders(chunkUrl: string, given: Record<string, string> | undefined, passcode: string | null,
-  apiBase: string, pageOrigin: string): Record<string, string> {
+  apiBase: string, pageOrigin: string, token: string | null = null): Record<string, string> {
   const h: Record<string, string> = {};
   for (const [k, v] of Object.entries(given ?? {})) {
-    if (k.toLowerCase() === 'x-sba-passcode') continue; // never echo a passcode a server put in the headers
+    const lk = k.toLowerCase();
+    if (lk === 'x-sba-passcode' || lk === 'authorization') continue; // never echo a credential a server put in the headers
     h[k] = v;
   }
   if (!Object.keys(h).some((k) => k.toLowerCase() === 'content-type')) h['Content-Type'] = 'application/gzip';
   const same = sendsPasscode(chunkUrl, apiBase, pageOrigin);
   // The ngrok header goes to the API origin (the tunnel). On another origin (S3) it would only force a CORS preflight.
   if (same) Object.assign(h, NGROK);
-  if (same && passcode) h['x-sba-passcode'] = passcode;
+  if (same && token) h.Authorization = `Bearer ${token}`;
+  else if (same && passcode) h['x-sba-passcode'] = passcode;
   return h;
 }
 
@@ -141,7 +156,7 @@ export function stateLabel(rec: UploadRec | undefined | null): string {
     case 'uploading':
     case 'completing': return `uploading ${progressPct(rec)}%`;
     case 'processing': return 'processing';
-    case 'processed': return 'processed';
+    case 'processed': return rec.server_status === 'uploaded' ? 'uploaded' : 'processed';
     case 'failed': return `failed: ${rec.error ?? 'unknown'}`;
   }
 }
@@ -201,6 +216,9 @@ export function needsResume(rec: UploadRec): boolean {
 class Transient extends Error {}
 class Fatal extends Error {}
 class Lost extends Error {} // the server does not know the drive: start again from the PUT
+class AuthExpired extends Error {} // a JSON 401 while a token was sent
+
+export const LOGIN_EXPIRED = 'login expired; log in again';
 
 interface Reply { status: number; body: Record<string, unknown> | null }
 
@@ -213,8 +231,11 @@ function errText(r: Reply): string {
   return e?.message ? `${e.message}` : `HTTP ${r.status}`;
 }
 
-function classify(r: Reply): void {
+function classify(r: Reply, usedToken = false): void {
   if (r.status >= 200 && r.status < 300) return;
+  // The contract's auth 401 is {"error": "..."} (maybe a plain string): any JSON 401 to a token request = token rejected.
+  if (usedToken && r.status === 401 && r.body && 'error' in r.body) throw new AuthExpired(LOGIN_EXPIRED);
+  if (usedToken && r.status === 403 && r.body && 'error' in r.body) throw new Fatal('the server refused this login for uploads');
   const code = (r.body?.error as { code?: string } | undefined)?.code;
   // Not the API's own {"error": {...}} envelope: a tunnel / proxy / offline page (ngrok answers for an offline laptop
   // too). Never final, never "lost": back off and try again.
@@ -252,12 +273,15 @@ export async function runUpload(id: string, deps: UploadDeps): Promise<UploadRec
     return rec;
   }
   if (rec.n_chunks !== src.drive.n_chunks) await save({ n_chunks: src.drive.n_chunks, done: [] });
-  const passcode = deps.passcode();
-  if (!passcode) { await fail('no upload passcode set on this phone'); return rec; }
+  const token = deps.token?.() ?? null;
+  const passcode = token ? null : deps.passcode();
+  if (!token && !passcode) { await fail('no upload passcode set on this phone'); return rec; }
+  const cred: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : { 'x-sba-passcode': passcode! };
+  const used = token != null;
 
   const call = async (method: string, path: string, body: unknown, timeout: number): Promise<Reply> => {
     const url = apiPath(deps.apiBase, deps.pageOrigin, path);
-    const headers: Record<string, string> = { ...NGROK, 'x-sba-passcode': passcode };
+    const headers: Record<string, string> = { ...NGROK, ...cred };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     const r = await timed(deps.fetch, url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store' }, timeout);
     const parsed = parseJson(r.text);
@@ -277,7 +301,7 @@ export async function runUpload(id: string, deps: UploadDeps): Promise<UploadRec
         if (!putDone) {
           const drive = { ...src.drive };
           const r = await call('PUT', `/v1/drives/${id}`, drive, to.json);
-          classify(r);
+          classify(r, used);
           putDone = true;
           if (rec.phase === 'queued') await save({ phase: 'uploading' });
         }
@@ -285,15 +309,16 @@ export async function runUpload(id: string, deps: UploadDeps): Promise<UploadRec
         for (const c of src.chunks) {
           if (done.has(c.seq)) continue;
           const u = await call('POST', `/v1/drives/${id}/chunks/${c.seq}/url`, { content_type: 'application/gzip', bytes: c.gz.byteLength }, to.json);
-          classify(u);
+          classify(u, used);
           const url = typeof u.body?.url === 'string' ? (u.body.url as string) : null;
           if (!url) throw new Transient('chunk url missing in the reply');
           const target = resolveChunkUrl(url, deps.apiBase, deps.pageOrigin);
-          const headers = chunkPutHeaders(target, u.body?.headers as Record<string, string> | undefined, passcode, deps.apiBase, deps.pageOrigin);
+          const headers = chunkPutHeaders(target, u.body?.headers as Record<string, string> | undefined, passcode, deps.apiBase, deps.pageOrigin, token);
           const pr = await timed(deps.fetch, target, { method: 'PUT', headers, body: c.gz as BodyInit }, to.put);
           if (!pr.ok) {
             if (pr.status === 403 && !sendsPasscode(target, deps.apiBase, deps.pageOrigin)) throw new Transient('presigned URL refused (expired?)');
-            classify({ status: pr.status, body: sendsPasscode(target, deps.apiBase, deps.pageOrigin) ? parseJson(pr.text) : null });
+            const same = sendsPasscode(target, deps.apiBase, deps.pageOrigin);
+            classify({ status: pr.status, body: same ? parseJson(pr.text) : null }, used && same);
           }
           done.add(c.seq);
           await save({ done: [...done].sort((a, b) => a - b), retries: 0, last_error: null, next_retry_at: null });
@@ -316,21 +341,28 @@ export async function runUpload(id: string, deps: UploadDeps): Promise<UploadRec
           await deps.sleep(5000);
           continue;
         }
-        classify(r);
+        classify(r, used);
         await save({ phase: 'processing', run_id: (r.body?.run_id as string) ?? `${id}-a${rec.attempt}`, retries: 0, last_error: null, next_retry_at: null });
       }
       if (rec.phase === 'processing') {
         const r = await call('GET', `/v1/drives/${id}`, undefined, to.json);
-        classify(r);
-        const st = String(r.body?.status ?? '');
-        const sm = (r.body?.summary ?? {}) as Record<string, unknown>;
-        const summary: ServerSummary = {
+        if (!used && (r.status === 401 || r.status === 403) && r.body && 'error' in r.body) {
+          // The new contract puts GET /v1/drives/{id} behind login. A passcode-only phone has uploaded fine and only
+          // cannot watch the result: stop polling, do not call the upload failed.
+          await save({ phase: 'processed', server_status: 'uploaded', last_error: 'uploaded; log in to see the processing result', retries: 0, next_retry_at: null });
+          return rec;
+        }
+        classify(r, used);
+        const st = serverStatus(r.body);
+        const sm = (r.body?.summary ?? null) as Record<string, unknown> | null;
+        const summary: ServerSummary | null = sm ? {
           duration_s: n(sm.duration_s), detections: n(sm.detections), hits: n(sm.hits), cleans: n(sm.cleans), new_hazards: n(sm.new_hazards),
-        };
-        if (st === 'done') { await save({ phase: 'processed', server_status: st, summary, retries: 0, last_error: null, next_retry_at: null }); return rec; }
+        } : null;
+        if (st === 'done' || st === 'processed') { await save({ phase: 'processed', server_status: st, summary, retries: 0, last_error: null, next_retry_at: null }); return rec; }
         if (st === 'failed') {
           await save({ server_status: st, summary });
-          await fail(`processing failed${r.body?.error ? ` (${String(r.body.error)})` : ''}`);
+          const why = r.body?.error ?? (r.body?.drive as Record<string, unknown> | undefined)?.error;
+          await fail(`processing failed${why ? ` (${String(why)})` : ''}`);
           return rec;
         }
         await save({ server_status: st || null, retries: 0, last_error: null });
@@ -344,6 +376,7 @@ export async function runUpload(id: string, deps: UploadDeps): Promise<UploadRec
       }
       return rec;
     } catch (e) {
+      if (e instanceof AuthExpired) { deps.onAuthRejected?.(); await fail(LOGIN_EXPIRED); return rec; }
       if (e instanceof Fatal) { await fail((e as Error).message); return rec; }
       if (e instanceof Lost) {
         // The server forgot the drive (store reset?): send everything again from the PUT.
@@ -363,6 +396,13 @@ export async function runUpload(id: string, deps: UploadDeps): Promise<UploadRec
       await deps.sleep(wait);
     }
   }
+}
+
+/** Drive status from GET /v1/drives/{id}: the new shape {drive: {status}} or the old top-level {status}. */
+export function serverStatus(body: Record<string, unknown> | null): string {
+  const d = body?.drive;
+  const st = d && typeof d === 'object' ? (d as Record<string, unknown>).status : body?.status;
+  return st == null ? '' : String(st);
 }
 
 function networkText(e: unknown): string {
@@ -457,6 +497,8 @@ function browserDeps(): UploadDeps {
     apiBase: env?.VITE_API_BASE ?? '/v1',
     pageOrigin: location.origin,
     passcode: getPasscode,
+    token: () => getToken(),
+    onAuthRejected: () => handleAuthStatus(401),
     loadDrive: async (id) => {
       const rec = await getDrive(id);
       if (!rec || rec.local_state !== 'done') return null;
@@ -502,11 +544,58 @@ export async function resumeUploads(): Promise<void> {
     const recs = await uploadStore.list();
     for (const r of recs) { latest.set(r.drive_id, r); }
     for (const r of recs) if (needsResume(r)) void startUpload(r.drive_id);
-    if (getAuto() && getPasscode()) {
+    if (getAuto() && canUpload()) {
       const have = new Set(recs.map((r) => r.drive_id));
       for (const d of await listDrives()) if (d.local_state === 'done' && !have.has(d.drive_id)) void startUpload(d.drive_id);
     }
   } catch { /* no IndexedDB: nothing to resume */ }
+}
+
+/** Can this phone upload without asking for anything (logged in, or a passcode saved)? drives.tsx should gate on this. */
+export function canUpload(): boolean { return getToken() != null || getPasscode() != null; }
+
+export function isOnline(): boolean { return typeof navigator === 'undefined' || navigator.onLine !== false; }
+
+/** The latest known upload record of a drive (undefined = never queued: "on phone"). */
+export async function getUploadState(id: string): Promise<UploadRec | undefined> {
+  const m = latest.get(id);
+  if (m) return m;
+  try { return await uploadStore.get(id); } catch { return undefined; }
+}
+
+/** Live upload state for one drive (re-renders on every change). */
+export function useUploadState(id: string | null | undefined): UploadRec | undefined {
+  const [rec, setRec] = useState<UploadRec | undefined>(() => (id ? latest.get(id) : undefined));
+  useEffect(() => {
+    if (!id) { setRec(undefined); return; }
+    let live = true;
+    void getUploadState(id).then((r) => { if (live) setRec(r); });
+    const un = subscribeUploads((r, rid) => { if (rid === id) setRec(r ?? undefined); });
+    return () => { live = false; un(); };
+  }, [id]);
+  return rec;
+}
+
+/**
+ * Called by recorder.stop() after a drive is finalised. Logged in: store a queued record (so the `online` event and a
+ * page load resume it) and start the upload now if online. Not logged in: nothing (Export / manual Upload as before).
+ * Returns what it did, for tests and the Record summary.
+ */
+export async function autoUploadOnStop(id: string, d: {
+  loggedIn?: () => boolean; online?: () => boolean; store?: UploadStore; start?: (id: string) => unknown; nChunks?: number;
+} = {}): Promise<'skipped' | 'queued' | 'started'> {
+  const loggedIn = d.loggedIn ?? (() => getToken() != null);
+  if (!loggedIn()) return 'skipped';
+  const store = d.store ?? uploadStore;
+  const existing = await store.get(id);
+  if (!existing) {
+    const rec = newRec(id, d.nChunks ?? 0, Date.now());
+    await store.put(rec);
+    if (!d.store) emit(rec, id);
+  } else if (existing.phase === 'processed') return 'skipped';
+  if (!(d.online ?? isOnline)()) return 'queued';
+  void (d.start ?? startUpload)(id);
+  return 'started';
 }
 
 export async function forgetUpload(id: string): Promise<void> {

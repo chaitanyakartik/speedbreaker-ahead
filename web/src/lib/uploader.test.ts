@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  backoffMs, chunkPutHeaders, newRec, prepareRetry, progressPct, runUpload, sendsPasscode, stateLabel, summaryLabel,
+  LOGIN_EXPIRED, autoUploadOnStop, backoffMs, chunkPutHeaders, serverStatus, newRec, prepareRetry, progressPct, runUpload, sendsPasscode, stateLabel, summaryLabel,
   type DriveSource, type UploadDeps, type UploadRec,
 } from './uploader';
 
@@ -24,6 +24,10 @@ class FakeServer {
   fault: ((r: Req, n: number) => Response | void) | null = null;
   private n = 0;
   pollsBeforeDone = 0;
+  /** Bearer token the server accepts (contract: token OR passcode on writes). */
+  token: string | null = null;
+  /** 'new' = CONTRACTS GET /v1/drives/{id} shape {drive: {status: processed}}, behind login. */
+  getShape: 'old' | 'new' = 'old';
 
   fetch = async (url: string, init: RequestInit): Promise<Response> => {
     const headers: Record<string, string> = {};
@@ -49,6 +53,16 @@ class FakeServer {
     }
     if (u.origin !== PAGE) return new Response('nope', { status: 500 });
     const path = u.pathname;
+    const bearer = r.headers['authorization'];
+    const tokenOk = this.token != null && bearer === `Bearer ${this.token}`;
+    if (bearer && !tokenOk) return this.json(401, { error: 'invalid or expired token' });
+    if (r.method === 'GET' && path === `/v1/drives/${ID}` && this.getShape === 'new') {
+      if (!tokenOk) return this.json(401, { error: 'login required' });
+      if (!this.drive) return this.err(404, 'not_found');
+      let st = this.status;
+      if (st === 'processing' && this.pollsBeforeDone-- <= 0) st = this.status = this.runOutcome;
+      return this.json(200, { drive: { drive_id: ID, status: st === 'done' ? 'processed' : st }, track: [], labels: [], live_events: [], detections: [] });
+    }
     if (r.method === 'GET' && path === `/v1/drives/${ID}`) {
       if (!this.drive) return this.err(404, 'not_found');
       let st = this.status;
@@ -56,7 +70,7 @@ class FakeServer {
       return this.json(200, { drive_id: ID, status: st, run_id: null, error: st === 'failed' ? 'boom' : null,
         summary: st === 'done' ? { duration_s: 70, detections: 3, hits: 2, cleans: 1, new_hazards: 1 } : {} });
     }
-    if (r.headers['x-sba-passcode'] !== PASS) return this.err(401, 'bad_passcode');
+    if (r.headers['x-sba-passcode'] !== PASS && !tokenOk) return this.err(401, 'bad_passcode');
     if (r.method === 'PUT' && path === `/v1/drives/${ID}`) {
       const first = !this.drive;
       this.drive = r.body as Record<string, unknown>;
@@ -351,5 +365,131 @@ describe('pure helpers', () => {
     const r = newRec(ID, 3, 0);
     expect(prepareRetry({ ...r, phase: 'failed', failed_in: 'uploading', error: 'x' })).toMatchObject({ phase: 'uploading', attempt: 1, error: null });
     expect(prepareRetry({ ...r, phase: 'failed', failed_in: 'processing', run_id: 'a', attempt: 1 })).toMatchObject({ phase: 'completing', attempt: 2, run_id: null });
+  });
+});
+
+describe('logged in (Bearer token instead of the passcode)', () => {
+  const TOK = 'eyJ1IjoiYSJ9.sig';
+
+  it('sends Authorization on every API call and the local blob PUT, never the passcode; no passcode needed', async () => {
+    const srv = new FakeServer();
+    srv.token = TOK;
+    const { d } = deps(srv, { passcode: () => null, token: () => TOK });
+    const rec = await runUpload(ID, d);
+    expect(rec.phase).toBe('processed');
+    expect(srv.reqs.every((r) => r.headers['authorization'] === `Bearer ${TOK}`)).toBe(true);
+    expect(srv.reqs.some((r) => 'x-sba-passcode' in r.headers)).toBe(false);
+  });
+
+  it('a token wins over a saved passcode (only one credential is sent)', async () => {
+    const srv = new FakeServer();
+    srv.token = TOK;
+    const { d } = deps(srv, { token: () => TOK });
+    expect((await runUpload(ID, d)).phase).toBe('processed');
+    expect(srv.reqs.some((r) => 'x-sba-passcode' in r.headers)).toBe(false);
+  });
+
+  it('never sends the token to a presigned URL on another origin', async () => {
+    const srv = new FakeServer();
+    srv.token = TOK;
+    srv.mode = 's3';
+    const { d } = deps(srv, { passcode: () => null, token: () => TOK });
+    expect((await runUpload(ID, d)).phase).toBe('processed');
+    const puts = srv.reqs.filter(isBlob);
+    expect(puts).toHaveLength(3);
+    for (const p of puts) expect(p.headers['authorization']).toBeUndefined();
+    expect(srv.reqs.filter((r) => !isBlob(r)).every((r) => r.headers['authorization'] === `Bearer ${TOK}`)).toBe(true);
+  });
+
+  it('an expired token (JSON 401) fails as login expired, calls onAuthRejected, no backoff', async () => {
+    const srv = new FakeServer();
+    srv.token = 'other';
+    let rejected = 0;
+    const { d, sleeps } = deps(srv, { passcode: () => null, token: () => TOK, onAuthRejected: () => { rejected++; } });
+    const rec = await runUpload(ID, d);
+    expect(rec.phase).toBe('failed');
+    expect(stateLabel(rec)).toBe(`failed: ${LOGIN_EXPIRED}`);
+    expect(stateLabel(rec)).not.toMatch(/passcode/); // drives.tsx opens the passcode box on that word
+    expect(rejected).toBe(1);
+    expect(sleeps).toEqual([]);
+    expect(srv.reqs).toHaveLength(1);
+  });
+
+  it('an HTML 401 from a tunnel is still transient with a token', async () => {
+    const srv = new FakeServer();
+    srv.token = TOK;
+    let k = 0;
+    srv.fault = (r) => { if (r.url.includes('/chunks/0/url') && k++ < 1) return new Response('<html>x</html>', { status: 401, headers: { 'content-type': 'text/html' } }); };
+    let rejected = 0;
+    const { d, sleeps } = deps(srv, { passcode: () => null, token: () => TOK, onAuthRejected: () => { rejected++; } });
+    expect((await runUpload(ID, d)).phase).toBe('processed');
+    expect(sleeps[0]).toBe(1000);
+    expect(rejected).toBe(0);
+  });
+
+  it('reads the new GET shape {drive: {status: processed}}', async () => {
+    const srv = new FakeServer();
+    srv.token = TOK;
+    srv.getShape = 'new';
+    srv.pollsBeforeDone = 1;
+    const { d } = deps(srv, { passcode: () => null, token: () => TOK });
+    const rec = await runUpload(ID, d);
+    expect(rec.phase).toBe('processed');
+    expect(rec.server_status).toBe('processed');
+    expect(rec.summary).toBeNull();
+  });
+
+  it('passcode-only phone vs the login-gated GET: uploaded, not failed', async () => {
+    const srv = new FakeServer();
+    srv.getShape = 'new';
+    const { d } = deps(srv);
+    const rec = await runUpload(ID, d);
+    expect(rec.phase).toBe('processed');
+    expect(stateLabel(rec)).toBe('uploaded');
+    expect(srv.runs.has(`${ID}-a1`)).toBe(true);
+  });
+
+  it('chunkPutHeaders: token on the local blob route only, never echoed from the server', () => {
+    expect(chunkPutHeaders(`${PAGE}/v1/_blob/k`, undefined, null, '/v1', PAGE, TOK))
+      .toEqual({ 'Content-Type': 'application/gzip', 'ngrok-skip-browser-warning': '1', Authorization: `Bearer ${TOK}` });
+    expect(chunkPutHeaders(`${S3}/k`, { Authorization: 'leak' }, null, '/v1', PAGE, TOK)).toEqual({ 'Content-Type': 'application/gzip' });
+  });
+
+  it('serverStatus reads both shapes', () => {
+    expect(serverStatus({ status: 'done' })).toBe('done');
+    expect(serverStatus({ drive: { status: 'processing' } })).toBe('processing');
+    expect(serverStatus(null)).toBe('');
+  });
+});
+
+describe('autoUploadOnStop', () => {
+  it('not logged in: does nothing', async () => {
+    const store = memStore();
+    const started: string[] = [];
+    expect(await autoUploadOnStop(ID, { loggedIn: () => false, online: () => true, store, start: (i) => started.push(i) })).toBe('skipped');
+    expect(store.m.size).toBe(0);
+    expect(started).toEqual([]);
+  });
+  it('logged in + online: queues a user-started record and starts the upload', async () => {
+    const store = memStore();
+    const started: string[] = [];
+    expect(await autoUploadOnStop(ID, { loggedIn: () => true, online: () => true, store, start: (i) => started.push(i), nChunks: 3 })).toBe('started');
+    expect(started).toEqual([ID]);
+    expect(store.m.get(ID)).toMatchObject({ phase: 'queued', user_started: true, n_chunks: 3 });
+  });
+  it('logged in + offline: queued only (the online event resumes it via needsResume)', async () => {
+    const store = memStore();
+    const started: string[] = [];
+    expect(await autoUploadOnStop(ID, { loggedIn: () => true, online: () => false, store, start: (i) => started.push(i) })).toBe('queued');
+    expect(started).toEqual([]);
+    const { needsResume } = await import('./uploader');
+    expect(needsResume(store.m.get(ID)!)).toBe(true);
+  });
+  it('an already processed drive is not started again', async () => {
+    const store = memStore();
+    await store.put({ ...newRec(ID, 3, 0), phase: 'processed' });
+    const started: string[] = [];
+    expect(await autoUploadOnStop(ID, { loggedIn: () => true, online: () => true, store, start: (i) => started.push(i) })).toBe('skipped');
+    expect(started).toEqual([]);
   });
 });

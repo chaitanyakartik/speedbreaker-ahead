@@ -121,3 +121,51 @@ describe('helpers', () => {
     expect(platformFromUA('Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0 Mobile/15E148 Safari/604.1')).toBe('ios-chrome');
   });
 });
+
+import { buildDriveJson, firstLastFix, makeLabel, trimLabelPositions } from './recorder';
+
+describe('drive.json stage + device_name (CONTRACTS §1)', () => {
+  const ids = { deviceId: 'd_0123456789abcdef', deviceName: 'Chai Pixel', platform: 'android-chrome' };
+  it('defaults stage to survey and writes device_name', () => {
+    const d = buildDriveJson({ vehicle: 'car', mount: 'seat', startOnRoute: false }, 1_797_000_000_000, 123, ids);
+    expect(d.stage).toBe('survey');
+    expect(d.device_name).toBe('Chai Pixel');
+    expect(d.device_id).toBe(ids.deviceId);
+    expect(d.privacy_trim_m).toBe(300);
+    expect(d.clock_pairs).toEqual([[1_797_000_000_000, 123]]);
+    // the two new keys sit right after device_id; every old key is still there in its order
+    expect(Object.keys(d)).toEqual(['schema', 'drive_id', 'device_id', 'stage', 'device_name', 'source', 'provenance', 'platform',
+      'app_version', 'accel_sign', 'vehicle', 'mount', 'started_at', 'ended_at', 'imu_rate_hz_measured', 'imu_interval_ms_median',
+      'clock_pairs', 'n_chunks', 'markers', 'privacy_trim_m', 'start_on_route', 'passenger_labels', 'client_log', 'status']);
+  });
+  it('takes stage from StartOpts; null name stays null', () => {
+    for (const stage of ['map', 'warn', 'survey'] as const) {
+      const d = buildDriveJson({ vehicle: 'two_wheeler', mount: 'hand', startOnRoute: true, stage }, 1, 2, { ...ids, deviceName: null });
+      expect(d.stage).toBe(stage);
+      expect(d.device_name).toBeNull();
+      expect(JSON.parse(JSON.stringify(d)).device_name).toBeNull();
+    }
+  });
+});
+
+describe('labels with a position', () => {
+  it('old-style label is unchanged; position only when finite', () => {
+    expect(makeLabel(5, 'breaker')).toEqual({ t_mono_ms: 5, type: 'breaker' });
+    expect(Object.keys(makeLabel(5, 'rating', 2))).toEqual(['t_mono_ms', 'type', 'value']);
+    expect(makeLabel(5, 'pothole', undefined, { lat: 12.9, lon: 77.6 })).toEqual({ t_mono_ms: 5, type: 'pothole', lat: 12.9, lon: 77.6 });
+    expect(makeLabel(5, 'pothole', undefined, { lat: NaN, lon: 77.6 })).toEqual({ t_mono_ms: 5, type: 'pothole' });
+    expect(makeLabel(5, 'pothole', undefined, null)).toEqual({ t_mono_ms: 5, type: 'pothole' });
+  });
+  it('privacy trim removes label positions near either end, keeps the label', () => {
+    const c = emptyColumns();
+    for (let i = 0; i <= 20; i++) pushGps(c, { t_epoch_ms: i, t_recv_mono_ms: i, lat: 12 + i * 1e-3, lon: 77, acc_m: 5, speed_mps: 10, heading_deg: 0 });
+    const ends = firstLastFix([c]);
+    expect(ends.first).toEqual([12, 77]);
+    const labels = [makeLabel(1, 'breaker', undefined, { lat: 12.0005, lon: 77 }), makeLabel(2, 'breaker', undefined, { lat: 12.010, lon: 77 }),
+      makeLabel(3, 'pothole', undefined, { lat: 12.0198, lon: 77 }), makeLabel(4, 'road_good')];
+    expect(trimLabelPositions(labels, ends.first, ends.last, 300)).toBe(2);
+    expect(labels.map((l) => l.lat ?? null)).toEqual([null, 12.010, null, null]);
+    expect(labels).toHaveLength(4);
+    expect(trimLabelPositions(labels, ends.first, ends.last, 0)).toBe(0);
+  });
+});

@@ -10,6 +10,8 @@ import * as db from './idb';
 import type { DriveRec, DriveSummary } from './idb';
 import { motionState, onMotionSample } from './sensors';
 import { onGpsFix } from './gps';
+import { getDeviceName } from './device';
+import { autoUploadOnStop } from './uploader';
 
 export const APP_VERSION = '0.1.0';
 export const CHUNK_MS = 60_000;
@@ -59,11 +61,18 @@ export interface GpsFix {
 export type LabelType = 'breaker' | 'rating' | 'pothole' | 'road_good' | 'road_bad' | 'road_end';
 export type VehicleClass = 'car' | 'auto' | 'two_wheeler';
 export type Mount = 'rigid' | 'seat' | 'hand' | 'unknown';
+/** Which phase the drive was recorded in: survey = /record (labels), map = /live, warn = /drive (CONTRACTS §1). */
+export type Stage = 'survey' | 'map' | 'warn';
+export interface PassengerLabel { t_mono_ms: number; type: LabelType; value?: number; lat?: number; lon?: number }
 
 export interface DriveJson {
   schema: 'sba.drive/1';
   drive_id: string;
   device_id: string;
+  /** Optional (old drives lack it; the server then infers survey if it has labels, else map). */
+  stage?: Stage;
+  /** The phone's name from Settings (device.ts), null when unset. Optional for old drives. */
+  device_name?: string | null;
   source: 'pwa';
   provenance: 'real';
   platform: string;
@@ -80,7 +89,7 @@ export interface DriveJson {
   markers: { t_mono_ms: number; type: string; [k: string]: unknown }[];
   privacy_trim_m: number;
   start_on_route: boolean;
-  passenger_labels: { t_mono_ms: number; type: LabelType; value?: number }[];
+  passenger_labels: PassengerLabel[];
   client_log: { t_mono_ms: number; t_epoch_ms: number; type: string; [k: string]: unknown }[];
   status: 'on_phone';
 }
@@ -159,6 +168,36 @@ export function haversineM(lat1: number, lon1: number, lat2: number, lon2: numbe
   const dLon = (lon2 - lon1) * r;
   const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(dLon / 2) ** 2;
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+/**
+ * SPEC §3.5 applied to label positions too: a label's own lat/lon within trimM of the first or last fix is removed
+ * (the chunks' fixes are nulled by privacyTrim; a stored label position would otherwise leak the home end).
+ * Mutates in place; returns how many labels lost their position.
+ */
+export function trimLabelPositions(labels: { lat?: number; lon?: number }[], first: [number, number] | null,
+  last: [number, number] | null, trimM: number): number {
+  if (trimM <= 0 || !first || !last) return 0;
+  let n = 0;
+  for (const l of labels) {
+    if (l.lat == null || l.lon == null) continue;
+    if (haversineM(l.lat, l.lon, first[0], first[1]) <= trimM || haversineM(l.lat, l.lon, last[0], last[1]) <= trimM) {
+      delete l.lat; delete l.lon; n++;
+    }
+  }
+  return n;
+}
+
+/** First and last positioned fix over the chunks, in order. */
+export function firstLastFix(chunks: { gps: GpsCols }[]): { first: [number, number] | null; last: [number, number] | null } {
+  let first: [number, number] | null = null, last: [number, number] | null = null;
+  for (const c of chunks) for (let i = 0; i < c.gps.lat.length; i++) {
+    const la = c.gps.lat[i], lo = c.gps.lon[i];
+    if (la == null || lo == null) continue;
+    if (!first) first = [la, lo];
+    last = [la, lo];
+  }
+  return { first, last };
 }
 
 /**
@@ -282,7 +321,46 @@ export class DistanceMeter {
 // The Recorder singleton (browser only). Lives for the whole page, so navigating away from /record keeps it running.
 // =====================================================================================================
 
-export interface StartOpts { vehicle: VehicleClass; mount: Mount; startOnRoute: boolean }
+export interface StartOpts { vehicle: VehicleClass; mount: Mount; startOnRoute: boolean; stage?: Stage }
+
+/** One passenger label; value and lat/lon only when given (finite), so old-style labels stay byte-identical. */
+export function makeLabel(t: number, type: LabelType, value?: number, pos?: { lat: number; lon: number } | null): PassengerLabel {
+  const l: PassengerLabel = { t_mono_ms: t, type };
+  if (value != null) l.value = value;
+  if (pos && Number.isFinite(pos.lat) && Number.isFinite(pos.lon)) { l.lat = pos.lat; l.lon = pos.lon; }
+  return l;
+}
+
+/** The new drive.json at Start (pure; the Recorder passes the ids). Field order is the drive.json order. */
+export function buildDriveJson(opts: StartOpts, now: number, mono: number,
+  ids: { deviceId: string; deviceName: string | null; platform: string }): DriveJson {
+  return {
+    schema: 'sba.drive/1',
+    drive_id: ulid(now),
+    device_id: ids.deviceId,
+    stage: opts.stage ?? 'survey',
+    device_name: ids.deviceName,
+    source: 'pwa',
+    provenance: 'real',
+    platform: ids.platform,
+    app_version: APP_VERSION,
+    accel_sign: 1,
+    vehicle: { class: opts.vehicle, wheelbase_m: null, label: null },
+    mount: opts.mount,
+    started_at: now,
+    ended_at: null,
+    imu_rate_hz_measured: null,
+    imu_interval_ms_median: null,
+    clock_pairs: [[now, mono]],
+    n_chunks: 0,
+    markers: [],
+    privacy_trim_m: opts.startOnRoute ? 0 : PRIVACY_TRIM_M,
+    start_on_route: opts.startOnRoute,
+    passenger_labels: [],
+    client_log: [],
+    status: 'on_phone',
+  };
+}
 
 export interface GapInfo { gap_ms: number; at_epoch_ms: number }
 
@@ -320,30 +398,10 @@ class Recorder {
     if (this.active && this.drive) return this.drive;
     const now = Date.now();
     const mono = performance.now();
-    this.drive = {
-      schema: 'sba.drive/1',
-      drive_id: ulid(now),
-      device_id: deviceId(),
-      source: 'pwa',
-      provenance: 'real',
+    this.drive = buildDriveJson(opts, now, mono, {
+      deviceId: deviceId(), deviceName: getDeviceName(),
       platform: platformFromUA(typeof navigator !== 'undefined' ? navigator.userAgent : ''),
-      app_version: APP_VERSION,
-      accel_sign: 1,
-      vehicle: { class: opts.vehicle, wheelbase_m: null, label: null },
-      mount: opts.mount,
-      started_at: now,
-      ended_at: null,
-      imu_rate_hz_measured: null,
-      imu_interval_ms_median: null,
-      clock_pairs: [[now, mono]],
-      n_chunks: 0,
-      markers: [],
-      privacy_trim_m: opts.startOnRoute ? 0 : PRIVACY_TRIM_M,
-      start_on_route: opts.startOnRoute,
-      passenger_labels: [],
-      client_log: [],
-      status: 'on_phone',
-    };
+    });
     this.active = true;
     this.stopping = false;
     this.startedMono = mono;
@@ -385,15 +443,14 @@ class Recorder {
     this.enqueue(() => this.saveMeta());
   }
 
-  addLabel(type: LabelType, value?: number) {
+  addLabel(type: LabelType, value?: number, pos?: { lat: number; lon: number } | null) {
     if (!this.drive) return;
-    const l: DriveJson['passenger_labels'][number] = { t_mono_ms: performance.now(), type };
-    if (value != null) l.value = value;
+    const l = makeLabel(performance.now(), type, value, pos);
     this.drive.passenger_labels.push(l);
     this.enqueue(() => this.saveMeta());
     this.emit();
   }
-  undoLabel(): DriveJson['passenger_labels'][number] | undefined {
+  undoLabel(): PassengerLabel | undefined {
     const l = this.drive?.passenger_labels.pop();
     if (l) { this.log('label_undo', { label_t_mono_ms: l.t_mono_ms, label_type: l.type }); this.enqueue(() => this.saveMeta()); }
     this.emit();
@@ -556,6 +613,9 @@ class Recorder {
     setStatus({ recording: false });
     this.stopping = false;
     this.emit();
+    // Logged in: upload this drive in the background (offline: queued, sent on the `online` event). Never on a failed
+    // finalise: that drive stays "interrupted" for the Finalise button.
+    if (rec) void autoUploadOnStop(rec.drive_id, { nChunks: rec.drive.n_chunks }).catch((e) => console.error('auto upload', e));
     return rec;
   }
 }
@@ -638,7 +698,12 @@ export async function finalizeDrive(driveId: string, live?: DriveJson): Promise<
   const alreadyTrimmed = parsed.some((j) => j.privacy_trimmed === true);
   const doTrim = drive.privacy_trim_m > 0 && !alreadyTrimmed;
   const renumber = all.some((c, i) => c.seq !== i);
-  if (doTrim) trim = privacyTrim(gpsCopies, drive.privacy_trim_m);
+  if (doTrim) {
+    const ends = firstLastFix(gpsCopies);
+    trim = privacyTrim(gpsCopies, drive.privacy_trim_m);
+    const nl = trimLabelPositions(drive.passenger_labels, ends.first, ends.last, drive.privacy_trim_m);
+    if (nl) log('label_position_trim', { n: nl });
+  }
   if (doTrim || renumber) {
     const recs: db.ChunkRec[] = [];
     for (let i = 0; i < all.length; i++) {

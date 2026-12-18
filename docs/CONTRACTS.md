@@ -37,6 +37,14 @@ SPEC §3.5 trim has been applied, so it is never applied twice.
 **`drive.json`** is SPEC §14.1, plus `status: "on_phone"` while it is only on the phone, and sync-tap markers carry
 `phase` (`start`/`stop`) and `peak_abs_a_mps2`. **ADDED** optional fields: `"simulated": true` on synthetic drives (with
 `"provenance": "SIMULATED"`, `"source": "synthetic"`), `"start_on_route": bool`, and `"imu_interval_ms_median"`.
+**ADDED (2026-12-18, owner: tell my drives from a teammate's):** the phone writes `"stage": "survey" | "map" | "warn"`
+(Start option, default `survey`) and `"device_name": string | null` (the phone name from Settings, `web/src/lib/device.ts`)
+right after `device_id`. Both optional: an old drive without them reads as `stage = "survey"` if it has
+`passenger_labels`, else `"map"`, and `device_name = null`. A passenger label may carry its own `lat`/`lon` (only when
+the page had a fix); the phone's privacy trim also removes a label position within `privacy_trim_m` of the first or last
+fix. Logged in, the phone sends `Authorization: Bearer <token>` instead of `x-sba-passcode` on uploads (never to a
+presigned URL on another origin) and uploads each drive automatically after Stop (`autoUploadOnStop` in
+`web/src/lib/uploader.ts`; offline it waits for the `online` event).
 
 ## 2. Exported drive: `<drive_id>.sba.zip` **ADDED**
 The phone's **Export drive** and `make import-drive ZIP=…` share this layout: the `raw/<drive_id>/` files at the zip
