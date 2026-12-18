@@ -196,7 +196,7 @@ deploy to fail. The pipeline steps share one role built with CDK grants.
 - **Budgets** in `SbaStateful` with `CostTypes.IncludeCredit: false` (the default includes credits, which keeps alerts
   silent while credits pay; VERIFIED,
   https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-budgets-budget-costtypes.html). Actual-cost
-  alerts at $5 / $15 / $40 by email; test that one arrives. Budgets refresh slowly (8-12 h reported, UNVERIFIED), so the
+  alerts at $5 / $8 / $10 by email (a $10/month budget, owner 2026-12-18; the account is on the AWS Free plan, $100 credit); test that one arrives. Budgets refresh slowly (8-12 h reported, UNVERIFIED), so the
   owner also opens Billing → Bills (all Regions) once a day.
 - **Serverless only:** no NAT gateway, VPC, EC2, ALB or RDS. DynamoDB on-demand.
 - **Throttles:** HTTP API default stage at 10 requests/s, burst 20. Writes need the passcode. Lambda reserved concurrency

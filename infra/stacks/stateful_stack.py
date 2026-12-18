@@ -47,7 +47,7 @@ class StatefulStack(Stack):
                 self, "Budget",
                 budget=budgets.CfnBudget.BudgetDataProperty(
                     budget_type="COST", time_unit="MONTHLY",
-                    budget_limit=budgets.CfnBudget.SpendProperty(amount=40, unit="USD"),
+                    budget_limit=budgets.CfnBudget.SpendProperty(amount=10, unit="USD"),
                     cost_types=budgets.CfnBudget.CostTypesProperty(include_credit=False, include_refund=False),
                 ),
                 notifications_with_subscribers=[
@@ -57,7 +57,7 @@ class StatefulStack(Stack):
                             threshold=amt, threshold_type="ABSOLUTE_VALUE"),
                         subscribers=[budgets.CfnBudget.SubscriberProperty(address=budget_email,
                                                                           subscription_type="EMAIL")])
-                    for amt in (5, 15, 40)
+                    for amt in (5, 8, 10)  # owner 2026-12-18: $10/month, alerts at 50/80/100%
                 ],
             )
         CfnOutput(self, "RawBucketName", value=self.raw_bucket.bucket_name)
