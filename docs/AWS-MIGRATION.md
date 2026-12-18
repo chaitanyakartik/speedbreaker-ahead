@@ -37,6 +37,9 @@ already work.
 > is allowed. See LEARNINGS 2026-12-18. Packs (and voice) have no CloudFront either: the API serves them at
 > `/v1/packs/<*>` (`/v1/voice/<*>`) from the public bucket, and Amplify needs a `/packs/<*>` → `<api>/v1/packs/<*>`
 > rewrite (200) placed before the SPA rule (CONTRACTS §14).
+> `amplify_deploy.sh` builds into `build/amplify-dist` (override with `SBA_WEB_OUT`), never `web/dist`, which the local
+> preview serves. **Deploy order:** SSM `/sba/login` + `/sba/auth-secret` (created 2026-12-19), then `cdk deploy SbaCompute`
+> (login routes + the SSM ARN fix), then the Amplify rules, then the web: the new web gates every page on `/v1/auth/login`.
 
 ## 1. Region: ap-south-1 (Mumbai) for everything
 | need | in ap-south-1? | evidence |
