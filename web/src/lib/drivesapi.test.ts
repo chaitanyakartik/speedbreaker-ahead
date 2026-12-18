@@ -50,7 +50,7 @@ describe('drivesapi', () => {
   it('getDrive fills missing arrays and escapes the id', async () => {
     let url = '';
     const d = await getDrive('A/B', async (u) => { url = u; return json(200, { drive: ITEM, track: [[0, 12.9, 77.6, 30]] }); });
-    expect(url).toBe('/v1/drives/A%2FB');
+    expect(url).toBe('/v1/drives/A%2FB?track=raw'); // the detail page asks for the raw-chunk track of an unprocessed drive
     expect(d.track).toEqual([[0, 12.9, 77.6, 30]]);
     expect(d.labels).toEqual([]);
     expect(d.detections).toEqual([]);

@@ -14,6 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from sba.core.drives import item_fields  # noqa: E402
 from sba.core.model import drive_key  # noqa: E402
 from sba.core.ulid import is_ulid  # noqa: E402
 
@@ -93,7 +94,9 @@ def write_drive(ports, drive: dict, files: dict[str, bytes]) -> dict:
     # every other drive.json field is kept as is, including the optional stage / device_name (CONTRACTS §14)
     rec = {k: v for k, v in drive.items() if k not in ("status", "run_id", "summary", "quality", "error",
                                                        "version", "listing")}
-    created = ports.store.put({"pk": pk, "sk": sk, **rec, "status": "uploaded", "version": 1}, if_absent=True)
+    # the growing arrays (client_log, passenger_labels, clock_pairs) stay in raw drive.json only (DynamoDB 400 KB)
+    created = ports.store.put({"pk": pk, "sk": sk, **item_fields(rec), "status": "uploaded", "version": 1},
+                              if_absent=True)
     return {"drive_id": did, "files_written": written, "drive_item_created": created}
 
 

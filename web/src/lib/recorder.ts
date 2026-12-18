@@ -703,6 +703,10 @@ export async function finalizeDrive(driveId: string, live?: DriveJson): Promise<
     trim = privacyTrim(gpsCopies, drive.privacy_trim_m);
     const nl = trimLabelPositions(drive.passenger_labels, ends.first, ends.last, drive.privacy_trim_m);
     if (nl) log('label_position_trim', { n: nl });
+    // live events, crash markers and any other log entry carrying a position get the same trim
+    const positioned = drive.client_log.filter((e) => typeof e.lat === 'number' && typeof e.lon === 'number') as { lat?: number; lon?: number }[];
+    const ne = trimLabelPositions(positioned, ends.first, ends.last, drive.privacy_trim_m);
+    if (ne) log('log_position_trim', { n: ne });
   }
   if (doTrim || renumber) {
     const recs: db.ChunkRec[] = [];

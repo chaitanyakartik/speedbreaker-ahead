@@ -39,10 +39,39 @@ def _num(v):
     return v
 
 
+# Growing per-drive arrays stay in raw drive.json only (S3 / the raw store), never on the Drive item: a long drive's
+# client_log would pass DynamoDB's 400 KB item limit. The item keeps their counts under `counts` instead.
+ITEM_DROP = ("passenger_labels", "client_log", "live_events", "clock_pairs")
+
+
+def label_counts(d: dict) -> dict:
+    out = {t: 0 for t in LABEL_TYPES}
+    for lb in d.get("passenger_labels") or []:
+        if isinstance(lb, dict) and lb.get("type") in out:
+            out[lb["type"]] += 1
+    return out
+
+
+def item_fields(rec: dict) -> dict:
+    """drive.json -> the fields stored on the Drive item: everything but ITEM_DROP, plus `counts`."""
+    out = {k: v for k, v in rec.items() if k not in ITEM_DROP}
+    out["counts"] = {"n_labels": label_counts(rec), "n_live_events": len(live_event_entries(rec)),
+                     "has_labels": bool(rec.get("passenger_labels"))}
+    return out
+
+
+def _counts(d: dict) -> dict | None:
+    c = d.get("counts")
+    return c if isinstance(c, dict) and d.get("passenger_labels") is None and d.get("client_log") is None else None
+
+
 def stage_of(d: dict) -> str:
     s = d.get("stage")
     if s in STAGES:
         return s
+    c = _counts(d)
+    if c is not None:
+        return "survey" if c.get("has_labels") else "map"
     return "survey" if d.get("passenger_labels") else "map"
 
 
@@ -96,10 +125,12 @@ def summary(item: dict) -> dict:
     started, ended = _num(d.get("started_at")), _num(d.get("ended_at"))
     minutes = round((ended - started) / 60000.0, 2) if started is not None and ended is not None else None
     veh = d.get("vehicle")
-    labels = {t: 0 for t in LABEL_TYPES}
-    for lb in d.get("passenger_labels") or []:
-        if isinstance(lb, dict) and lb.get("type") in labels:
-            labels[lb["type"]] += 1
+    c = _counts(d)
+    if c is not None:
+        labels = {t: int(_num((c.get("n_labels") or {}).get(t)) or 0) for t in LABEL_TYPES}
+        n_live = int(_num(c.get("n_live_events")) or 0)
+    else:
+        labels, n_live = label_counts(d), len(live_event_entries(d))
     listing = d.get("listing") if isinstance(d.get("listing"), dict) else {}
     prov = d.get("provenance")
     return {
@@ -107,7 +138,7 @@ def summary(item: dict) -> dict:
         "stage": stage_of(d),
         "vehicle": veh.get("class") if isinstance(veh, dict) else veh,
         "mount": d.get("mount"), "started_at": started, "ended_at": ended, "minutes": minutes,
-        "km": listing.get("km"), "n_labels": labels, "n_live_events": len(live_event_entries(d)),
+        "km": listing.get("km"), "n_labels": labels, "n_live_events": n_live,
         "n_detections": listing.get("n_detections"),
         "status": STATUS_MAP.get(d.get("status") or "uploading", "uploading"),
         "simulated": bool(d.get("simulated")) or (isinstance(prov, str) and prov.lower() != "real"),

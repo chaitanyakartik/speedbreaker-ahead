@@ -78,10 +78,19 @@ def _body_json(body: bytes) -> dict:
     return out
 
 
+def _write_passcode() -> str | None:
+    try:
+        return config.write_passcode()
+    except Exception as e:  # noqa: BLE001  (SSM AccessDenied / throttling on AWS: a clear 503, not a bare 500)
+        raise ApiError(503, "passcode_unavailable", f"cannot read the write passcode: {type(e).__name__}") from None
+
+
 def _passcode_ok(headers: dict) -> bool:
-    want = config.write_passcode()
     got = {k.lower(): v for k, v in headers.items()}.get("x-sba-passcode", "")
-    return bool(want) and bool(got) and hmac.compare_digest(str(got).encode(), want.encode())
+    if not got:
+        return False
+    want = _write_passcode()
+    return bool(want) and hmac.compare_digest(str(got).encode(), want.encode())
 
 
 def _token_user(headers: dict) -> str | None:
@@ -94,9 +103,14 @@ def _token_user(headers: dict) -> str | None:
 
 
 def _require_write(headers: dict) -> None:
-    if _token_user(headers):
-        return
-    want = config.write_passcode()
+    has_pass = any(k.lower() == "x-sba-passcode" for k in headers)
+    try:
+        if _token_user(headers):
+            return
+    except ApiError:
+        if not has_pass:  # a misconfigured auth secret must not block a phone that also sends the passcode
+            raise
+    want = _write_passcode()
     if not want:
         raise ApiError(403, "writes_disabled",
                        "writes are disabled: set SBA_WRITE_PASSCODE in .env on the laptop and restart the API "
@@ -159,13 +173,17 @@ def put_drive(ports, drive_id, headers, body, **_):
     pk, sk = drive_key(drive_id)
     cur = ports.store.get(pk, sk)
     out = {"drive_id": drive_id, "chunk_prefix": f"raw/{drive_id}/"}
+    item = DV.item_fields(rec)  # the full record goes to raw drive.json; the item drops the growing arrays
     if cur is None:
         ports.storage.put_bytes(f"raw/{drive_id}/drive.json", json.dumps(rec).encode(), "application/json")
-        ports.store.update(pk, sk, set_={**rec, "status": "uploading"})
+        ports.store.update(pk, sk, set_={**item, "status": "uploading"})
         return _json(201, out)
-    if {k: v for k, v in strip_keys(cur).items() if k not in SERVER_FIELDS} != rec:
+    have = {k: v for k, v in strip_keys(cur).items()
+            if k not in SERVER_FIELDS and not (k in DV.ITEM_DROP and v is None)}
+    if DV.clean(have) != DV.clean(item):
         ports.storage.put_bytes(f"raw/{drive_id}/drive.json", json.dumps(rec).encode(), "application/json")
-        ports.store.update(pk, sk, set_=rec)
+        # an item written before the slimming may still hold the arrays: null them (readers skip None)
+        ports.store.update(pk, sk, set_={**item, **{k: None for k in DV.ITEM_DROP if cur.get(k) is not None}})
     return _json(200, out)
 
 
@@ -284,15 +302,17 @@ def _cached_listing(ports, it: dict) -> dict:
     return {**it, "listing": listing}
 
 
-def _raw_chunks(ports, drive_id: str) -> list[dict]:
-    out = []
+def _raw_fixes(ports, drive_id: str) -> list[tuple]:
+    """GPS fixes straight from the raw chunks, one chunk in memory at a time (only for the drive-detail page of a
+    drive that is not processed yet; the uploader's status poll never comes here)."""
+    out: list[tuple] = []
     try:
         keys = ports.storage.list(f"raw/{drive_id}/chunk-")
     except Exception:  # noqa: BLE001
         return out
     for k in keys:
         try:
-            out.append(json.loads(gzip.decompress(ports.storage.get_bytes(k))))
+            out.extend(DV.fixes_from_chunks([json.loads(gzip.decompress(ports.storage.get_bytes(k)))]))
         except Exception:  # noqa: BLE001
             continue
     return out
@@ -326,7 +346,7 @@ def list_drives(ports, query, headers, **_):
     return _json(200, {"drives": out, "devices": list(devices.values())})
 
 
-def get_drive(ports, drive_id, headers, **_):
+def get_drive(ports, drive_id, headers, query=None, **_):
     _require_read(headers)
     it = _drive_or_404(ports, drive_id)
     it = _cached_listing(ports, it)
@@ -334,7 +354,14 @@ def get_drive(ports, drive_id, headers, **_):
     q = it.get("quality") or {}
     raw = _read_json_opt(ports.storage, f"raw/{drive_id}/drive.json")
     track = _read_json_opt(ports.storage, S.derived_key(drive_id, "track.json"))
-    fixes = DV.fixes_from_track(track) if track else DV.fixes_from_chunks(_raw_chunks(ports, drive_id))
+    # Before processing there is no track.json. Reading every raw chunk is slow on a long drive, so it happens only
+    # when the drive-detail page asks (`?track=raw`); the uploader's status poll gets an empty track.
+    if track:
+        fixes = DV.fixes_from_track(track)
+    elif (query or {}).get("track") == "raw":
+        fixes = _raw_fixes(ports, drive_id)
+    else:
+        fixes = []
     dets = _read_json_opt(ports.storage, S.derived_key(drive_id, "detections.json"))
     body = DV.detail(it, raw, fixes, dets if isinstance(dets, list) else [])
     # Legacy top-level fields: the phone's uploader polls this route and reads `status` ("done") and `summary`.

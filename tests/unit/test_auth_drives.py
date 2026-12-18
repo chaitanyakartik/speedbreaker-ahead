@@ -285,11 +285,48 @@ def test_drive_detail_unprocessed_uses_raw_chunk_gps(env):
     env.storage.put_bytes(f"raw/{did}/drive.json", json.dumps(drive).encode(), "application/json")
     env.storage.put_bytes(S.chunk_key(did, 0), gzip.compress(json.dumps(chunk).encode()), "application/gzip")
     env.store.put({"pk": f"DRIVE#{did}", "sk": "META", **drive, "status": "uploading"})
-    out = call(env, "GET", f"/v1/drives/{did}", headers=PW)[1]
+    # the uploader's status poll never reads the raw chunks; the drive-detail page asks with ?track=raw
+    assert call(env, "GET", f"/v1/drives/{did}", headers=PW)[1]["track"] == []
+    out = call(env, "GET", f"/v1/drives/{did}", headers=PW, query={"track": "raw"})[1]
     assert out["track"] == [[1.0, 12.0, 77.0, 3.6], [3.0, 12.2, 77.2, None]]
     assert out["detections"] == [] and out["drive"]["status"] == "uploading"
     assert out["labels"] == [{"t_s": None, "type": "breaker", "lat": None, "lon": None}]  # no clock pairs
     assert call(env, "GET", f"/v1/drives/{drive_id_for(T0, 33)}", headers=PW)[0] == 404
+
+
+def test_drive_item_drops_growing_arrays(env):
+    """client_log / passenger_labels / clock_pairs stay in raw drive.json; the item keeps counts (DynamoDB 400 KB)."""
+    did = drive_id_for(T0, 34)
+    log = [{"type": "live_event", "t_mono_ms": 1000 * i, "kind": "breaker", "notable": True, "lat": 12.0, "lon": 77.0}
+           for i in range(3)] + [{"type": "page_hidden", "t_mono_ms": 1}]
+    rec = {"schema": "sba.drive/1", "drive_id": did, "device_id": "d", "started_at": T0, "clock_pairs": [[T0, 0]],
+           "passenger_labels": [{"t_mono_ms": 5, "type": "pothole"}], "client_log": log}
+    assert call(env, "PUT", f"/v1/drives/{did}", rec, PW)[0] == 201
+    it = env.store.get(f"DRIVE#{did}", "META")
+    assert not any(it.get(k) for k in ("client_log", "passenger_labels", "clock_pairs"))
+    assert it["counts"]["n_live_events"] == 3 and it["counts"]["n_labels"]["pothole"] == 1
+    assert json.loads(env.storage.get_bytes(f"raw/{did}/drive.json"))["client_log"] == log
+    row = call(env, "GET", "/v1/drives", headers=PW)[1]["drives"][0]
+    assert row["stage"] == "survey" and row["n_live_events"] == 3 and row["n_labels"]["pothole"] == 1
+    det = call(env, "GET", f"/v1/drives/{did}", headers=PW)[1]
+    assert len(det["live_events"]) == 3 and det["labels"][0]["type"] == "pothole"
+    v = it["version"]
+    assert call(env, "PUT", f"/v1/drives/{did}", rec, PW)[0] == 200
+    assert env.store.get(f"DRIVE#{did}", "META")["version"] == v  # the same body again is a no-op
+    # an item written before the slimming (arrays on it) is cleaned on the next PUT
+    env.store.put({**it, "client_log": log})
+    assert call(env, "PUT", f"/v1/drives/{did}", rec, PW)[0] == 200
+    assert env.store.get(f"DRIVE#{did}", "META").get("client_log") is None
+
+
+def test_passcode_read_failure_is_503_not_500(env, monkeypatch):
+    def boom():
+        raise RuntimeError("AccessDenied")
+    monkeypatch.setattr(routes.config, "write_passcode", boom)
+    st, out, _ = call(env, "GET", "/v1/drives", headers=PW)
+    assert st == 503 and out["error"]["code"] == "passcode_unavailable"
+    assert call(env, "GET", "/v1/drives", headers={})[0] == 401  # no passcode sent: never touches SSM
+    assert call(env, "GET", "/v1/drives", headers=bearer(env))[0] == 200
 
 
 def test_decimate_keeps_ends():

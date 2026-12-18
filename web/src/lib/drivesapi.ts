@@ -80,7 +80,7 @@ export async function listDrives(o: ListOpts = {}, f: Fetch = defaultFetch, base
 }
 
 export async function getDrive(id: string, f: Fetch = defaultFetch, base?: string): Promise<DriveDetail> {
-  const b = await authedJson<Partial<DriveDetail>>(`drives/${encodeURIComponent(id)}`, f, base);
+  const b = await authedJson<Partial<DriveDetail>>(`drives/${encodeURIComponent(id)}?track=raw`, f, base);
   if (!b.drive) throw new ApiError(200, 'drive missing in the reply');
   return {
     drive: b.drive,

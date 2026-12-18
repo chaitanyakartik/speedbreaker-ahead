@@ -57,7 +57,10 @@ chunk-00001.json.gz
 ```
 `import-drive` validates `drive.json` (schema, ULID-shaped `drive_id`), checks chunk `seq` continuity against
 `n_chunks`, writes the files under `raw/<drive_id>/` through the Storage port, and puts the Drive item with status
-`uploaded`. Re-importing the same zip is a no-op (same keys, same bytes).
+`uploaded`. **The Drive item never holds `client_log`, `passenger_labels`, `live_events` or `clock_pairs`** (they grow
+with the drive and would pass DynamoDB's 400 KB item limit): they stay in raw `drive.json`, and the item carries
+`counts` = `{n_labels: {breaker, pothole, road_good, road_bad}, n_live_events, has_labels}` for the list instead
+(`sba/core/drives.py item_fields`; `PUT /v1/drives/{id}` does the same). Re-importing the same zip is a no-op (same keys, same bytes).
 
 Sensor Logger exports go through `make import-sensorlogger ZIP=…`, which writes the same layout with
 `"source": "sensor_logger"`.
@@ -264,7 +267,9 @@ lon}], "live_events": [{t_s, kind, grade, notable, lat, lon}], "detections": [{t
 phone's uploader polls. 404 for an unknown id.
 - `t_s` = seconds since the drive's `started_at` (epoch ms; the first fix when it is missing), 2 decimals, for all four
   arrays.
-- `track`: `derived/<id>/track.json` fixes; before processing, the raw chunks' GPS. Fixes without lat/lon dropped;
+- `track`: `derived/<id>/track.json` fixes; before processing, the raw chunks' GPS **only with `?track=raw`** (the
+  drive-detail page sends it; the uploader's status poll does not, so it never reads every chunk; without it the track
+  of an unprocessed drive is `[]`). Fixes without lat/lon dropped;
   `speed_kmh` = speed_mps × 3.6 (null when unknown); evenly decimated by index to ≤ 2000 points, first and last kept.
 - `labels`: every `passenger_labels` entry (all types, incl. `road_end`/`rating`); `live_events` as in the list.
   Their `t_mono_ms` goes to epoch through the drive's piecewise clock fit (`fit_clock(clock_pairs)`); the log entry's
