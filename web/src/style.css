@@ -91,3 +91,29 @@ button.start { width: 100%; min-height: 84px; font-size: 26px; border-radius: 16
 .kv dd { margin: 0; }
 .rawlist { font-size: 11px; max-height: 50vh; overflow: auto; background: #0b0b0b; border: 1px solid #222; border-radius: 8px; padding: 8px; white-space: pre; }
 html.sba-recording, html.sba-recording body { overscroll-behavior: none; }
+
+/* ---- live feed + flat-road calibration (pages/livefeed.tsx) ---- */
+.calcard { margin: 10px 0; }
+.calrow { flex-wrap: wrap; gap: 8px; align-items: center; }
+.calbar { height: 12px; background: #222; border-radius: 6px; overflow: hidden; margin: 10px 0; }
+.calbar span { display: block; height: 100%; background: linear-gradient(90deg, #3aa0ff, #5be0a0); transition: width .2s linear; }
+.calq { font-weight: 800; text-transform: uppercase; font-size: .85em; padding: 1px 6px; border-radius: 6px; }
+.calq.good { background: #1f5f3a; color: #b8f5cf; }
+.calq.fair { background: #5f4a1f; color: #ffe1a0; }
+.calq.poor { background: #6a2323; color: #ffc2c2; }
+.calres.poor { border-color: #a33; }
+.livefeed { margin: 10px 0; }
+.strip { width: 100%; height: 70px; display: block; background: #111; border-radius: 10px; margin: 8px 0; }
+.evbig { margin: 8px 0; border-left: 8px solid #555; transition: background .3s; }
+.evbig.fresh { background: #2a2410; }
+.evbig.g1 { border-left-color: #5bbf7a; } .evbig.g2 { border-left-color: #f0b23a; } .evbig.g3 { border-left-color: #ff5252; }
+.evbig-kind { font-size: 30px; font-weight: 800; line-height: 1.1; }
+.evbig-grade { font-size: 20px; font-weight: 700; margin: 2px 0 4px; }
+.evlist { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 4px; }
+.ev { display: grid; grid-template-columns: 28px 1fr auto; gap: 2px 8px; align-items: center; padding: 6px 8px; background: #181818; border-radius: 8px; }
+.ev .mono.small:not(.dim) { grid-column: 3; grid-row: 1; }
+.ev .dim.small { grid-column: 2 / 4; }
+.ev.quiet { opacity: .5; }
+.gbadge { grid-row: 1 / 3; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #111; background: #888; }
+.gbadge.g1 { background: #5bbf7a; } .gbadge.g2 { background: #f0b23a; } .gbadge.g3 { background: #ff5252; }
+.evkind { font-weight: 700; }

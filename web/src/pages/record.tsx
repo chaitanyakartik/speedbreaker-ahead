@@ -10,6 +10,8 @@ import { motionNeedsPermission, motionSupported, peakAbsA, requestMotionPermissi
 import { gpsErrorText, gpsSupported, startGps, stopGps, useGps } from '../lib/gps';
 import { NO_WAKELOCK_FIX, releaseWakeLock, requestWakeLock } from '../lib/wakelock';
 import { ExportPanel, UploadPanel, fmtBytes, fmtDur } from './drives';
+import { live } from '../lib/livesession';
+import { CalibratePanel, LiveFeed } from './livefeed';
 
 const PREFS_KEY = 'sba.record.prefs.v1';
 interface Prefs { vehicle: VehicleClass; mount: Mount; startOnRoute: boolean }
@@ -179,6 +181,8 @@ export function Record() {
     const pWake = requestWakeLock();                    // 3. wake lock
     startGps();                                         // 4. geolocation watch
     const drive = recorder.start(prefs);                // the drive exists and samples are captured from now
+    live.start(prefs.vehicle, prefs.mount);              // live feed (additive; never changes what is stored)
+    if (live.calib) recorder.addMarker('calibration', { ...live.calib, reused: true });
     // --- after the gesture ---
     session.summary = null; setSummary(null);
     session.dashcam = false;
@@ -193,11 +197,13 @@ export function Record() {
   const onDashcam = (yes: boolean) => {
     session.dashcam = yes;
     recorder.log('dashcam', { rolling: yes });
-    if (yes) { recorder.addMarker('sync_tap', { phase: 'start' }); setPrompt('tap-start'); } else setPrompt(null);
+    if (yes) { live.quiet = 'sync'; recorder.addMarker('sync_tap', { phase: 'start' }); setPrompt('tap-start'); } else setPrompt(null);
   };
 
   const finishStop = async () => {
     setPrompt(null);
+    live.quiet = null;
+    live.stop();
     const out = await recorder.stop();
     stopGps();
     await releaseWakeLock();
@@ -207,13 +213,13 @@ export function Record() {
   const onStop = () => {
     if (!recorder.active || recorder.stopping || prompt === 'tap-stop') return;
     recorder.log('stop_pressed');
-    if (session.dashcam) { recorder.addMarker('sync_tap', { phase: 'stop' }); setPrompt('tap-stop'); }
+    if (session.dashcam) { live.quiet = 'sync'; recorder.addMarker('sync_tap', { phase: 'stop' }); setPrompt('tap-stop'); }
     else void finishStop();
   };
 
   const onSyncClose = (phase: 'start' | 'stop') => (peak: number | null) => {
     recorder.updateLastMarker({ peak_abs_a_mps2: peak != null ? Math.round(peak * 100) / 100 : null });
-    if (phase === 'stop') void finishStop(); else setPrompt(null);
+    if (phase === 'stop') void finishStop(); else { setTimeout(() => { if (live.quiet === 'sync') live.quiet = null; }, 1500); setPrompt(null); }
   };
 
   const label = (type: 'breaker' | 'rating', value?: number) => {
@@ -261,6 +267,7 @@ export function Record() {
               </label>
               {!prefs.startOnRoute && <p class="dim small">GPS within 300 m of where the drive starts and ends is removed at Stop.</p>}
             </div>
+            <PreStartCalibrate prefs={prefs} />
             {!window.isSecureContext && <p class="err">Not a secure page: open the https:// link. Motion data needs HTTPS.</p>}
             {!motionSupported() && <p class="err">This browser has no motion sensors. Record with Sensor Logger instead.</p>}
             <button type="button" class="primary start" disabled={locked} onClick={onStart} data-testid="start">Start recording</button>
@@ -335,6 +342,9 @@ export function Record() {
         {st.online ? null : <span class="chip">Saving on phone</span>}
       </div>
 
+      <CalibratePanel compact />
+      <LiveFeed />
+
       <div class="pad">
         <button type="button" class="padbtn breaker" onClick={() => label('breaker')} data-testid="pad-breaker">Breaker</button>
         <div class="padrow">
@@ -352,4 +362,24 @@ export function Record() {
       <p class="dim small mono" style="word-break:break-all">{rec.drive?.drive_id}</p>
     </div>
   );
+}
+
+/** Calibrate before Start: asks for motion + GPS inside the tap (iOS), then runs the flat-road window. */
+function PreStartCalibrate({ prefs }: { prefs: Prefs }) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => { live.configure(prefs.vehicle, prefs.mount); }, [prefs.vehicle, prefs.mount]);
+  if (!armed) {
+    return (
+      <div class="card">
+        <h3 style="margin-top:0">Flat-road calibration <span class="dim small">(optional, can also be done while recording)</span></h3>
+        <p class="dim small">Drive 10–20 s on a smooth flat stretch at 20–40 km/h. It learns this phone's mount angle and this vehicle's vibration, and sets the live bump trigger from it.</p>
+        <button type="button" onClick={() => {
+          void requestMotionPermission().then((r) => { session.permission = r; });  // inside the gesture (iOS)
+          startGps();
+          setArmed(true);
+        }} data-testid="cal-arm">Set up calibration</button>
+      </div>
+    );
+  }
+  return <CalibratePanel />;
 }
