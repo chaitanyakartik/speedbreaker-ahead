@@ -31,6 +31,11 @@ already work.
 
 ---
 
+> **2026-12-18 deviation:** CloudFront is blocked on this new account until AWS Support verifies it, so the PWA is
+> served by **AWS Amplify Hosting** (`tools/amplify_deploy.sh`, `/v1/<*>` reverse-proxied to the HTTP API) and the map
+> uses **Amazon Location Service Maps v2** via the `SbaMaps` API-key stack. SbaWeb stays in the code for when CloudFront
+> is allowed. See LEARNINGS 2026-12-18.
+
 ## 1. Region: ap-south-1 (Mumbai) for everything
 | need | in ap-south-1? | evidence |
 |---|---|---|
