@@ -48,3 +48,5 @@ Every decision the docs did not cover is a dated line in `docs/LEARNINGS.md`. Th
   - held positions in the privacy zones.
 
   All four are fixed, with regression tests.
+
+- 2026-12-18, before the first real drive: the owner asked for a flat-road calibration step (10-20 s) and a live feed of bumps, potholes and severity while recording. Claude built both on the recorder screen as additive code (the stored drive format and the offline detector are unchanged), with unit tests and a browser test, and logged the design in LEARNINGS.
