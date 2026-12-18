@@ -18,9 +18,38 @@ export function loadPlaywright() {
   } catch { /* no npm */ }
   tries.push('/opt/node-tools/node_modules/playwright');
   for (const p of tries) {
-    try { return require(p); } catch { /* next */ }
+    let pw;
+    try { pw = require(p); } catch { continue; }
+    return { ...pw, chromium: silenced(pw.chromium) };
   }
   throw new Error('playwright not found (install it, or set SBA_PLAYWRIGHT_DIR to a node_modules that has playwright-core)');
+}
+
+// Tests must never make sound on the owner's Mac (2026-12-19: crash/warning speech played through the speakers during an
+// overnight run). Every browser is launched with --mute-audio, and every context replaces speechSynthesis.speak with a
+// silent recorder (window.__sbaSpoken = the texts it would have said; utterance onend still fires).
+const SILENT_SPEECH = () => {
+  try {
+    const ss = window.speechSynthesis;
+    if (!ss) return;
+    window.__sbaSpoken = [];
+    ss.speak = (u) => { window.__sbaSpoken.push(u && u.text); setTimeout(() => { try { u.onstart && u.onstart(); u.onend && u.onend(); } catch { /* none */ } }, 5); };
+  } catch { /* no speech */ }
+};
+function silenced(chromium) {
+  if (!chromium || chromium.__sbaSilenced) return chromium;
+  const launchOrig = chromium.launch.bind(chromium);
+  const wrapped = Object.create(chromium);
+  wrapped.__sbaSilenced = true;
+  wrapped.launch = async (opts = {}) => {
+    const browser = await launchOrig({ ...opts, args: [...(opts.args || []), '--mute-audio'] });
+    const newContextOrig = browser.newContext.bind(browser);
+    browser.newContext = async (o) => { const c = await newContextOrig(o); await c.addInitScript(SILENT_SPEECH); return c; };
+    const newPageOrig = browser.newPage.bind(browser);
+    browser.newPage = async (o) => { const pg = await newPageOrig(o); await pg.addInitScript(SILENT_SPEECH); return pg; };
+    return browser;
+  };
+  return wrapped;
 }
 
 export async function launch(chromium, headless = true) {
