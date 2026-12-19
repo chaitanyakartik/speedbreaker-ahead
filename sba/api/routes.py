@@ -593,8 +593,8 @@ def plan_route(ports, headers, body, **_):
     if provider is None:
         try:
             provider = ports.routes = config.make_routes(config.env("SBA_ROUTES", "local"), ports.storage)
-        except (ValueError, RuntimeError) as e:
-            raise ApiError(503, "routes_not_configured", str(e)) from None
+        except Exception as e:  # noqa: BLE001  (bad SBA_ROUTES, profile guard, boto3 without geo-routes): 503, not 500
+            raise ApiError(503, "routes_not_configured", f"{type(e).__name__}: {e}") from None
     try:
         raw = provider.routes(a, b, 2)
     except RouteProviderError as e:

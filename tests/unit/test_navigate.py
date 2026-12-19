@@ -204,6 +204,17 @@ def test_route_bad_requests(env, body, code):
     assert st == 400 and out["error"]["code"] == code
 
 
+def test_bad_routes_config_breaks_only_the_route(env, monkeypatch):
+    monkeypatch.setenv("SBA_ROUTES", "aws")
+    monkeypatch.setenv("AWS_PROFILE", "default")
+    p = config.make_ports()  # building the ports never touches the route provider
+    assert p.routes is None
+    assert call(p, "GET", "/v1/health")[0] == 200
+    st, out = call(p, "POST", "/v1/route", {"from": {"lat": LAT0, "lon": LON0}, "to": {"lat": LAT0, "lon": 77.69}},
+                   bearer(p))
+    assert st == 503 and out["error"]["code"] == "routes_not_configured"
+
+
 def test_routes_kind_guard(monkeypatch):
     with pytest.raises(ValueError):
         config.make_routes("osrm")

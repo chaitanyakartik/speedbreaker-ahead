@@ -171,7 +171,8 @@ def make_ports():
     ports = Ports(storage=make_storage(storage_kind), store=make_store(store_kind), workflow=None,
                   params=load_params())
     ports.workflow = make_workflow(wf_kind, ports)
-    ports.routes = make_routes(env("SBA_ROUTES", "local"), ports.storage)
+    # ports.routes stays None: POST /v1/route builds it on first use, so a routes misconfiguration never takes down
+    # the other routes (health, login, drives).
     return ports
 
 
