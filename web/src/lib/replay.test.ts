@@ -1,16 +1,24 @@
-// Replay of the first labelled real drive (bus, 20.6 min, 01MA4MR9ZJW8WVYA7GN37P348P) through the LIVE detector.
-// Reads the raw drive from .sba-data (gitignored, so the test is skipped when the folder is absent) and prints a table:
+// Replay of a labelled real drive through the LIVE detector (default: the first one, bus, 20.6 min,
+// 01MA4MR9ZJW8WVYA7GN37P348P). Reads the raw drive from the data folder (skipped when it is absent) and prints a table:
 // every passenger breaker / pothole tap, the live event matched to it, and totals. Loose sanity asserts only: this is a
-// measurement, not a tuned target (one drive, in-sample).
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+// measurement, not a tuned target.
+// Env (all optional):
+//   SBA_DATA_DIR       the .sba-data folder, absolute (default: .sba-data at this repo's root)
+//   SBA_REPLAY_DRIVE   drive id (default the bus drive)
+//   SBA_REPLAY_VEHICLE vehicle for the second replay (default bus; the first replay always uses 'car', as recorded)
+//   SBA_REPLAY_OUT     also write {taps, events, totals} as JSON to <OUT minus .json>.<vehicle>.json (for scorers)
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { LiveDetector, type LiveEvent } from './live';
 import type { ImuSample } from './recorder';
 
-const DRIVE = '01MA4MR9ZJW8WVYA7GN37P348P';
-const DIR = fileURLToPath(new URL(`../../../.sba-data/raw-store/raw/${DRIVE}`, import.meta.url));
+const DRIVE = process.env.SBA_REPLAY_DRIVE || '01MA4MR9ZJW8WVYA7GN37P348P';
+const DATA = process.env.SBA_DATA_DIR || fileURLToPath(new URL('../../../.sba-data', import.meta.url));
+const DIR = `${DATA}/raw-store/raw/${DRIVE}`;
+const VEHICLE2 = process.env.SBA_REPLAY_VEHICLE || 'bus';
+const OUT = process.env.SBA_REPLAY_OUT || '';
 const PRE_MS = 4000, POST_MS = 1500; // a tap comes after the jolt is felt (tools/label_match.py uses the same window)
 
 interface Tap { t: number; type: 'breaker' | 'pothole' }
@@ -125,20 +133,22 @@ export function replay(Det: typeof LiveDetector, label: string, vehicle = 'car')
   lines.push(`TOTALS ${JSON.stringify(totals)}`);
   // eslint-disable-next-line no-console
   console.log(lines.join('\n'));
+  if (OUT) writeFileSync(OUT.replace(/\.json$/, `.${vehicle}.json`), JSON.stringify({ drive: DRIVE, vehicle, label, t0, taps, evs, totals }));
   return { evs, taps, totals };
 }
 
-describe.skipIf(!existsSync(DIR))('live detector replay on the labelled bus drive', () => {
+describe.skipIf(!existsSync(DIR))(`live detector replay on labelled drive ${DRIVE}`, () => {
   it('runs, prints the table, and stays sane', () => {
     const { totals, taps } = replay(LiveDetector, 'current live.ts');
     expect(taps.length).toBeGreaterThan(0);
     expect(totals.events).toBeGreaterThan(0);
     expect(totals.notable).toBeLessThanOrEqual(totals.events);
     expect(totals.notable_on_a_tap).toBeLessThanOrEqual(totals.notable);
-    // loose: the drive has 7 breaker taps and the offline detector found 6; the live one should find at least a few
-    expect(totals.breaker_taps_as_breaker).toBeGreaterThanOrEqual(2);
-  }, 120_000);  it('as a bus (the vehicle it really was): prints the table, stays sane', () => {
-    const { totals } = replay(LiveDetector, 'current live.ts', 'bus');
+    // loose: the bus drive has 7 breaker taps and the offline detector found 6; the live one should find at least a few
+    if (DRIVE === '01MA4MR9ZJW8WVYA7GN37P348P') expect(totals.breaker_taps_as_breaker).toBeGreaterThanOrEqual(2);
+  }, 120_000);
+  it(`as vehicle ${VEHICLE2}: prints the table, stays sane`, () => {
+    const { totals } = replay(LiveDetector, 'current live.ts', VEHICLE2);
     expect(totals.events).toBeGreaterThan(0);
     expect(totals.notable).toBeLessThanOrEqual(totals.events);
   }, 120_000);
