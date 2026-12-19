@@ -97,7 +97,9 @@ export function LivePage() {
 
   const marks = useMemo<MapMark[]>(() => lv.events.flatMap((ev) => {
     const kind = hazardKindOf(ev.kind);
-    if (!kind || ev.lat == null || ev.lon == null) return [];
+    // owner 2026-12-19: the map marks only breakers and potholes; small bumps and rough patches (~9 a minute on a car
+    // drive) buried them. They still count in the totals and are recorded in the drive.
+    if (!kind || (kind !== 'breaker' && kind !== 'pothole') || ev.lat == null || ev.lon == null) return [];
     return [{ id: `v${ev.id}`, lat: ev.lat, lon: ev.lon, kind, grade: ev.grade, source: 'live' as const, t: evEpoch(ev) }];
   }), [lv.events.length, newest?.id]);
 
@@ -150,7 +152,7 @@ export function LivePage() {
     if (summary) return <Summary rec={summary} onNew={() => { session.summary = null; setSummary(null); }} />;
     return (
       <main class="app" data-testid="live-setup">
-        <PageHead back="/" title="Live map" sub="The detector marks bumps on the map as you drive. Breakers pop up and can be spoken." />
+        <PageHead back="/" title="Live map" sub="The detector marks speed breakers and potholes on the map as you drive. Breakers pop up and can be spoken." />
         <VehiclePicker prefs={prefs} setPrefs={setPrefs} disabled={locked} />
         {!window.isSecureContext && <p class="app-err">Not a secure page: open the https:// link. Motion data needs HTTPS.</p>}
         {!motionSupported() && <p class="app-err">This browser has no motion sensors.</p>}
