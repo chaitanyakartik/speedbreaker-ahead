@@ -2,10 +2,11 @@
 // Start = one tap: unlock audio (synchronously, before any await) → wake lock → GPS watch → pack + clips into memory
 // → "Warnings on. Offline pack ready." After Start nothing needs the network (F7): the pack and clips are in memory.
 // Tier 1 only: no ring, no beeps, no Night/Fog modes, no exception states.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { CSSProperties } from 'preact';
 import { controlsLocked, setStatus, useStatus } from '../lib/status';
 import { chime, loadClips, mutedFor, play, resumeAudio, setMutedUntil, stopAll, unlockAudio, voiceLabel } from '../lib/audio';
+import { LiveMap, type MapMark } from '../components/LiveMap';
 import { cachedPack, fmtAge, isSimulated, loadPack, packAgeMs, type Pack } from '../lib/pack';
 import { createWarner, fmtDistance, type Fix, type Screen, type Utterance, type Warner } from '../lib/warner';
 import { gpsProblem, onGpsFix, startGps, stopGps, useGps } from '../lib/gps';
@@ -86,6 +87,8 @@ export function Drive() {
   const [phase, setPhase] = useState<Phase>('idle');
   const [screen, setScreen] = useState<Screen | null>(null);
   const [pack, setPack] = useState<Pack | null>(() => cachedPack());
+  const warnMarks = useMemo<MapMark[]>(() => (pack?.hazards ?? []).filter((h) => h.t === 'breaker')
+    .map((h) => ({ id: h.id, lat: h.lat, lon: h.lon, kind: 'breaker' as const, grade: h.sev === 1 || h.sev === 2 || h.sev === 3 ? h.sev : undefined, source: 'live' as const, t: 0 })), [pack]);
   const [note, setNote] = useState<string>('');
   const [, tick] = useState(0);
   const warner = useRef<Warner | null>(null);
@@ -243,7 +246,13 @@ export function Drive() {
         ? <div style={`display:flex;height:100%;align-items:center;justify-content:center;color:${DIM};font-size:4vh`}>
             Loading the pack and clips…
           </div>
-        : <WarnScreen screen={screen} />}
+        : <div style="position:absolute;inset:0;display:flex;flex-direction:column">
+            {/* owner 2026-12-19: the map with the recorded breakers on top, the warning below */}
+            <div style="flex:1 1 50%;min-height:0;position:relative" data-testid="warn-map">
+              <LiveMap marks={warnMarks} showRecenter={false} freshMs={0} />
+            </div>
+            <div style="flex:1 1 50%;min-height:0;position:relative"><WarnScreen screen={screen} fill="box" /></div>
+          </div>}
       {note && <div style={`position:absolute;bottom:28px;left:0;right:0;text-align:center;color:${DIM};font-size:12px`}>{note}</div>}
       <div style={`position:absolute;bottom:6px;left:0;right:0;text-align:center;color:var(--sba-text-3);font-size:11px`}>
         tap = mute 60 s · hold a corner 2 s = stop
