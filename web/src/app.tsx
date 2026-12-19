@@ -92,7 +92,8 @@ export function App() {
 
   // Role gate: a "user" who opens an admin page (typed URL, old bookmark) is sent Home, and the admin page never
   // mounts (so it never fetches). A recording drive is never interrupted (the user's own /live keeps it).
-  const blocked = loggedIn && !admin && !userMayOpen(path) && !rec.active && !rec.stopping;
+  const recording = rec.active || rec.stopping;
+  const blocked = loggedIn && !admin && !userMayOpen(path) && !(recording && (path === '/live' || path === '/drive'));
   useEffect(() => { if (blocked) navigate('/', true); }, [blocked]);
 
   const id = driveIdFromPath(path);

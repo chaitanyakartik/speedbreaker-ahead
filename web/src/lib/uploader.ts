@@ -352,7 +352,7 @@ export async function runUpload(id: string, deps: UploadDeps): Promise<UploadRec
           await save({ phase: 'processed', server_status: 'uploaded', last_error: 'uploaded; log in to see the processing result', retries: 0, next_retry_at: null });
           return rec;
         }
-        if (used && r.status === 403 && r.body && 'error' in r.body) {
+        if (used && r.status === 403 && (r.body?.error as { code?: string } | undefined)?.code === 'admin_only') {
           // The "user" login may upload but not read drives (CONTRACTS §14: admin only): the drive is in, done.
           await save({ phase: 'processed', server_status: 'uploaded', last_error: null, retries: 0, next_retry_at: null });
           return rec;

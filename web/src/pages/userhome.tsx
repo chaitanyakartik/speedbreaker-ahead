@@ -1,3 +1,4 @@
+import { navigate } from '../app';
 // Home for the "user" login (docs/CONTRACTS.md §14): the polished app. Title, one line of purpose, three big cards
 // (Live map, Warn, Road map) and the Look picker. No survey, no past drives, no tools (app.tsx sends those pages here).
 import { useState } from 'preact/hooks';
@@ -52,7 +53,7 @@ export function UserHome() {
           </a>
         ))}
       </nav>
-      <p class="uh-foot"><button type="button" class="uh-logout" onClick={logout} data-testid="home-logout">Log out</button></p>
+      <p class="uh-foot"><a class="uh-logout" href="/settings" onClick={(e) => { e.preventDefault(); navigate('/settings'); }} data-testid="home-settings">Settings</a>{' · '}<button type="button" class="uh-logout" onClick={logout} data-testid="home-logout">Log out</button></p>
     </main>
   );
 }
