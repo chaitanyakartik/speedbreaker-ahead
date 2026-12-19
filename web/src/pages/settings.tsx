@@ -9,7 +9,7 @@ import { ThemePicker } from '../components/ThemePicker';
 import { PageHead } from './ui';
 
 export function Settings() {
-  const { loggedIn, session, logout } = useAuth();
+  const { loggedIn, session, logout, admin } = useAuth();
   const [saved, setSaved] = useState<string | null>(() => getDeviceName());
   const [name, setName] = useState(saved ?? '');
   const [flash, setFlash] = useState<string | null>(null);
@@ -61,7 +61,7 @@ export function Settings() {
         )}
       </div>
 
-      <div class="app-card">
+      {admin && <div class="app-card">
         <h3 class="app-h3">More</h3>
         <ul class="app-list">
           <li><a href="/drives">Drives on this phone <span>export, finalise, upload</span></a></li>
@@ -71,7 +71,7 @@ export function Settings() {
           <li><a href="/gallery">Theme gallery <span>every component</span></a></li>
           <li><a href="/debug">Debug <span>raw sensors</span></a></li>
         </ul>
-      </div>
+      </div>}
     </main>
   );
 }

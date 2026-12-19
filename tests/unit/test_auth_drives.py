@@ -27,7 +27,8 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("SBA_LOGIN_USER", "admin123")
     monkeypatch.setenv("SBA_LOGIN_PASS", "admin123")
     monkeypatch.setenv("SBA_AUTH_SECRET", "unit-test-secret")
-    for k in ("SBA_LOGIN_PARAM", "SBA_AUTH_SECRET_PARAM", "AWS_LAMBDA_FUNCTION_NAME", "SBA_PASSCODE_PARAM"):
+    for k in ("SBA_LOGIN_PARAM", "SBA_AUTH_SECRET_PARAM", "AWS_LAMBDA_FUNCTION_NAME", "SBA_PASSCODE_PARAM",
+              "SBA_LOGIN_USERS"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setattr(S, "DETECTOR_OVERRIDE", fake_detect_drive)
     ports = fake_ports(tmp_path)

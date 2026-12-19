@@ -240,7 +240,7 @@ make setup
 cdk bootstrap aws://<account>/ap-south-1 --profile winterhacks
 aws ssm put-parameter --name /sba/write-passcode --type SecureString --value '<passcode>' --profile winterhacks
 aws ssm put-parameter --name /sba/login --type SecureString --profile winterhacks \
-    --value '{"username":"<user>","password":"<password>"}'          # the one shared login (CONTRACTS §14)
+    --value '{"users":[{"username":"<admin>","password":"<password>","role":"admin"},{"username":"user123","password":"user123","role":"user"}]}'  # logins + roles (CONTRACTS §14); the old single {"username","password"} = one admin
 aws ssm put-parameter --name /sba/auth-secret --type SecureString --profile winterhacks \
     --value "$(openssl rand -base64 32)"                             # token-signing secret; never printed or committed
 

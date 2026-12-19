@@ -449,6 +449,24 @@ describe('logged in (Bearer token instead of the passcode)', () => {
     expect(srv.runs.has(`${ID}-a1`)).toBe(true);
   });
 
+  it('the "user" login (403 admin_only on the GET poll): uploaded, not failed', async () => {
+    const srv = new FakeServer();
+    srv.token = TOK;
+    srv.fault = (r) => {
+      if (r.method === 'GET' && r.url.includes(`/drives/${ID}`)) {
+        return new Response(JSON.stringify({ error: { code: 'admin_only', message: 'admin only' } }), { status: 403, headers: { 'content-type': 'application/json' } });
+      }
+    };
+    let rejected = 0;
+    const { d } = deps(srv, { passcode: () => null, token: () => TOK, onAuthRejected: () => { rejected++; } });
+    const rec = await runUpload(ID, d);
+    expect(rec.phase).toBe('processed');
+    expect(stateLabel(rec)).toBe('uploaded');
+    expect(rec.last_error).toBeNull();
+    expect(rejected).toBe(0);
+    expect(srv.runs.has(`${ID}-a1`)).toBe(true);
+  });
+
   it('chunkPutHeaders: token on the local blob route only, never echoed from the server', () => {
     expect(chunkPutHeaders(`${PAGE}/v1/_blob/k`, undefined, null, '/v1', PAGE, TOK))
       .toEqual({ 'Content-Type': 'application/gzip', 'ngrok-skip-browser-warning': '1', Authorization: `Bearer ${TOK}` });

@@ -220,24 +220,38 @@ passenger-pad labels; a test checks the payloads. The video never reaches the AP
 Implemented in `sba/api/auth.py` (login + tokens), `sba/core/drives.py` (pure list/detail shapes) and `sba/api/routes.py`;
 the same handlers run on the local FastAPI and on the AWS api Lambda.
 
-**Login.** `POST /v1/auth/login` body `{"username","password"}` → `200 {"token","user","expires_at_ms"}` (`user` = the
-username string) | `401 {"error":{"code":"bad_login"}}` | `503 auth_not_configured`. ONE shared account (owner's choice).
-Credentials: AWS = SSM SecureString `/sba/login`, JSON `{"username","password"}` (env `SBA_LOGIN_PARAM`); laptop =
-`SBA_LOGIN_USER` / `SBA_LOGIN_PASS` (default `admin123` / `admin123`, local dev only). Inside Lambda there is no default:
-a missing parameter answers 503. Never in web code. Username and password are compared in constant time.
+**Login.** `POST /v1/auth/login` body `{"username","password"}` → `200 {"token","user","role","expires_at_ms"}` (`user` =
+the username string, `role` = `"admin"` | `"user"`) | `401 {"error":{"code":"bad_login"}}` | `503 auth_not_configured`.
+**Two kinds of login (CHANGED 2026-12-19, owner: one view to show people, one for the admin):** `admin` = every page and
+the drives API, as before; `user` = the polished app only (Home with Live map, Warn, Road map; the web sends every other
+page to Home). Credentials: AWS = SSM SecureString `/sba/login` (env `SBA_LOGIN_PARAM`), JSON
+`{"users": [{"username","password","role"}, ...]}`; the old single `{"username","password"}` is still accepted and is
+one admin. A value that is not one of those shapes, has an empty name/password or an unknown role answers 503. Laptop =
+`SBA_LOGIN_USERS` (the same JSON), else admin `SBA_LOGIN_USER` / `SBA_LOGIN_PASS` (default `admin123` / `admin123`) plus
+user `user123` / `user123`, local dev only. Inside Lambda there is no default: a missing parameter answers 503. Never in
+web code. Every account's username and password are compared in constant time (all accounts, no early exit).
 
-**Token.** `base64url(JSON {"u": user, "exp": epoch_ms}) + "." + base64url(HMAC-SHA256(secret, <first segment as sent>))`,
+**Token.** `base64url(JSON {"u": user, "exp": epoch_ms, "r": role}) + "." + base64url(HMAC-SHA256(secret, <first segment as sent>))`,
 no `=` padding, 30-day expiry (`expires_at_ms` = `exp`). Secret: AWS = SSM SecureString `/sba/auth-secret`
 (`SBA_AUTH_SECRET_PARAM`); laptop = `SBA_AUTH_SECRET`, else random per process (tokens die with the API process).
 Signature compare is constant time; any malformed, tampered or expired token is simply "not valid" (401, never 500).
+A token without `r` (issued before roles) is an admin's, so existing sessions keep working; an `r` that is not `admin` or
+`user` makes the token not valid. The web keeps `role` with the token (`sba.auth.v1`; missing = admin).
 
 **Who may call what.**
-- `GET /v1/drives`, `GET /v1/drives/{id}`: `Authorization: Bearer <token>` **or** the write passcode (`x-sba-passcode`).
-  The passcode is accepted because older phone builds poll `GET /v1/drives/{id}` with it during upload; it is a
-  write-capable secret, so it is never weaker than the token. Neither → `401 auth_required`.
-- Writes (`PUT /v1/drives/{id}`, chunk url, `_blob` PUT, complete, label PUTs): a valid Bearer token **or** the passcode.
+- `GET /v1/drives`, `GET /v1/drives/{id}`: an **admin's** `Authorization: Bearer <token>` **or** the write passcode
+  (`x-sba-passcode`). The passcode is accepted because older phone builds poll `GET /v1/drives/{id}` with it during
+  upload; it is a write-capable secret, so it is never weaker than the token. A valid `user` token → `403 admin_only`;
+  no credential → `401 auth_required`. The uploader treats a JSON 403 on its status poll as "uploaded" (the drive is in;
+  the user login just cannot watch it process).
+- Writes (`PUT /v1/drives/{id}`, chunk url, `_blob` PUT, complete, label PUTs): any valid Bearer token (admin or user: a
+  user's Live map drive uploads like an admin's) **or** the passcode.
   With no passcode configured, a token still works and nothing else does.
 - Health, config, hazards, runs, eval, packs: public as before. Local CORS allows the `authorization` header.
+
+**Road map (`/roadmap`, both logins; web only, no new API).** The published pack's hazards with `t === "breaker"`, state
+recomputed on the phone (§5): confirmed = solid, unconfirmed / fading = "possible" (lighter); candidates left out as on
+`/map` and in the warner. North-up, fitted to all of them; tap one → state, severity, last seen (`tl`).
 
 **drive.json `stage` / `device_name`** (shape in §1): stored and kept by every writer (`PUT /v1/drives/{id}`,
 `tools/import_drive.py`, the Drive item in SQLite/DynamoDB, the raw `drive.json`). Unknown values are kept as sent and

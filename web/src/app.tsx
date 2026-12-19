@@ -12,6 +12,8 @@ import { Login } from './pages/login';
 import { Settings } from './pages/settings';
 import { LivePage } from './pages/live';
 import { DriveDetailPage } from './pages/drivedetail';
+import { RoadMapPage } from './pages/roadmap';
+import { UserHome } from './pages/userhome';
 import { ThemeGallery } from './components/Gallery';
 import { CrashOverlay } from './components/CrashOverlay';
 import { DebugPill } from './lib/debugpill';
@@ -36,7 +38,11 @@ const ROUTES: Record<string, () => preact.JSX.Element> = {
   '/map': MapPage,
   '/demo': Demo,
   '/label': Label,
+  '/roadmap': RoadMapPage,
 };
+/** The "user" login (docs/CONTRACTS.md §14) sees only these; any other page (survey, past drives, tools) goes Home. */
+export const USER_PATHS = new Set(['/', '/login', '/live', '/drive', '/roadmap', '/settings']);
+export function userMayOpen(path: string): boolean { return USER_PATHS.has(path) && driveIdFromPath(path) == null; }
 /** Older tool pages keep the plain look and the debug pill; the themed stage pages own the whole screen. */
 const PILL_PAGES = new Set(['/check', '/debug', '/drives', '/label', '/demo', '/map']);
 
@@ -67,7 +73,7 @@ declare global { interface Window { sbaSimulateCrash?: typeof simulateCrash } }
 export function App() {
   useTheme(); // the stored theme on <html>; re-render on change
   const [path, setPath] = useState(location.pathname);
-  const { loggedIn } = useAuth();
+  const { loggedIn, admin } = useAuth();
   const rec = useRecorder();
   useEffect(() => {
     const on = () => { setPath(location.pathname); window.scrollTo(0, 0); };
@@ -84,8 +90,15 @@ export function App() {
     if (gated) navigate(`/login?next=${encodeURIComponent(location.pathname + location.search)}`, true);
   }, [gated]);
 
+  // Role gate: a "user" who opens an admin page (typed URL, old bookmark) is sent Home, and the admin page never
+  // mounts (so it never fetches). A recording drive is never interrupted (the user's own /live keeps it).
+  const blocked = loggedIn && !admin && !userMayOpen(path) && !rec.active && !rec.stopping;
+  useEffect(() => { if (blocked) navigate('/', true); }, [blocked]);
+
   const id = driveIdFromPath(path);
-  const Page = gated ? Login : id ? DriveDetailPage : ROUTES[path] ?? Home;
+  const Page = gated ? Login
+    : !admin && loggedIn && (blocked || path === '/') ? UserHome
+    : id ? DriveDetailPage : ROUTES[path] ?? Home;
   return (
     <>
       <Page />

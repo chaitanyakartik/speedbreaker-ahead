@@ -17,7 +17,7 @@ from constructs import Construct
 
 BUNDLE = Path(__file__).resolve().parents[2] / "build" / "lambda"
 PASSCODE_PARAM = "/sba/write-passcode"
-LOGIN_PARAM = "/sba/login"  # SecureString JSON {"username","password"} (CONTRACTS §14), created by the deploy step
+LOGIN_PARAM = "/sba/login"  # SecureString JSON {"users":[{"username","password","role"}]} or the old {"username","password"} (CONTRACTS §14)
 AUTH_SECRET_PARAM = "/sba/auth-secret"  # SecureString token-signing secret, created by the deploy step
 # Task name -> (handler, memory MB). Order is the pipeline order (Tier 1: Detect → Merge → Publish → Finish).
 CHAIN = [("Detect", "sba.lambdas.detect", 1024), ("Merge", "sba.lambdas.merge", 512),

@@ -4,7 +4,8 @@
 `headers` a dict with any case keys, `body` bytes. Errors are `{"error": {"code", "message", ...}}`.
 Writes (PUT drive, chunk url, blob PUT, complete) need `x-sba-passcode` equal to `SBA_WRITE_PASSCODE` OR a valid
 `Authorization: Bearer <token>` from `POST /v1/auth/login`; with no passcode configured and no token every write is refused.
-`GET /v1/drives` and `GET /v1/drives/{id}` need a valid Bearer token (or the write passcode: the uploader polls with it).
+`GET /v1/drives` and `GET /v1/drives/{id}` need an admin's Bearer token (or the write passcode: the uploader polls with
+it); a "user" token gets 403 there. Writes take any valid token (a user's Live map drive uploads like an admin's).
 
 Conventions pinned here (also in docs/LEARNINGS.md):
 - `GET /v1/hazards?bbox=minLon,minLat,maxLon,maxLat` (GeoJSON order); points are `[lon, lat]`.
@@ -93,13 +94,18 @@ def _passcode_ok(headers: dict) -> bool:
     return bool(want) and hmac.compare_digest(str(got).encode(), want.encode())
 
 
-def _token_user(headers: dict) -> str | None:
+def _token_claims(headers: dict) -> dict | None:
     if A.bearer(headers) is None:
         return None
     try:
-        return A.user_from_headers(headers)
+        return A.claims_from_headers(headers)
     except A.AuthConfigError as e:
         raise ApiError(503, "auth_not_configured", str(e)) from None
+
+
+def _token_user(headers: dict) -> str | None:
+    c = _token_claims(headers)
+    return c["u"] if c else None
 
 
 def _require_write(headers: dict) -> None:
@@ -120,9 +126,15 @@ def _require_write(headers: dict) -> None:
 
 
 def _require_read(headers: dict) -> None:
-    """Drive reads: a valid Bearer token, or the write passcode (the phone's uploader polls GET /v1/drives/{id})."""
-    if _token_user(headers) or _passcode_ok(headers):
+    """Drive reads: an admin's Bearer token, or the write passcode (the phone's uploader polls GET /v1/drives/{id}).
+    A valid "user" token is 403: the polished app never lists or opens drives (CONTRACTS §14)."""
+    c = _token_claims(headers)
+    if c and c["r"] == "admin":
         return
+    if _passcode_ok(headers):
+        return
+    if c:
+        raise ApiError(403, "admin_only", "past drives are for the admin login only")
     raise ApiError(401, "auth_required", "log in (POST /v1/auth/login) and send Authorization: Bearer <token>")
 
 
@@ -378,14 +390,14 @@ def get_drive(ports, drive_id, headers, query=None, **_):
 def login(ports, body, **_):
     req = _body_json(body)
     try:
-        ok = A.check_login(req.get("username"), req.get("password"))
-        if not ok:
+        role = A.check_login(req.get("username"), req.get("password"))
+        if not role:
             return _json(401, {"error": {"code": "bad_login", "message": "wrong username or password"}})
         user = str(req.get("username"))
-        token, exp = A.make_token(user)
+        token, exp = A.make_token(user, role=role)
     except A.AuthConfigError as e:
         raise ApiError(503, "auth_not_configured", str(e)) from None
-    return _json(200, {"token": token, "user": user, "expires_at_ms": exp})
+    return _json(200, {"token": token, "user": user, "role": role, "expires_at_ms": exp})
 
 
 def public_get(ports, kind, rest, **_):

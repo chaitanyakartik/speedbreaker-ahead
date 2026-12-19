@@ -1,4 +1,4 @@
-// Login page (/login): the one shared account (docs/CONTRACTS.md "Auth"). The username and password are checked by
+// Login page (/login): the admin or the user login (docs/CONTRACTS.md §14). The username and password are checked by
 // the server only; nothing about them is in this bundle. On success: home. On 401: an error line.
 // Every other page redirects here while logged out (app.tsx gate) with ?next=<the page>.
 import { useState } from 'preact/hooks';
@@ -36,7 +36,7 @@ export function Login() {
       <header class="app-head" style="margin-top:8dvh">
         <div class="app-loginmark" aria-hidden="true"><HazardIcon kind="breaker" variant="filled" size={56} theme={t} /></div>
         <h1 class="app-h1">Speed-Breaker Ahead</h1>
-        <p class="app-sub">Log in with the team account to record, upload and see past drives.</p>
+        <p class="app-sub">Mapped speed breakers, warned before you reach them. Log in to start.</p>
       </header>
       {loggedIn && (
         <div class="app-card" data-testid="login-already">

@@ -37,6 +37,8 @@ export interface MapMark {
   t: number;                            // epoch ms (newest mark gets the "fresh" ping for a few seconds)
   /** Drive detail: a detector event worth showing by default (live: it popped/spoke; offline: the breaker rule). */
   confident?: boolean;
+  /** Road map: not confirmed yet ("possible"), drawn lighter. */
+  possible?: boolean;
 }
 
 export interface LiveMapProps {
@@ -58,6 +60,10 @@ export interface LiveMapProps {
   /** Past drives: arrows along the track in the direction of travel, and Start / End pills at its ends. */
   trackArrows?: boolean;
   freshMs?: number;                     // how long a new mark pings (default 4000)
+  /** Tap on a mark (Road map card). Marks are only tappable when this is set. */
+  onMarkClick?: (id: string) => void;
+  /** The mark drawn as selected (a ring), e.g. the one whose card is open. */
+  selectedId?: string | null;
   env?: LocationEnv;                    // tests only
   theme?: ThemeId;
   class?: string;
@@ -95,16 +101,18 @@ function Puck({ t, heading }: { t: ThemeId; heading: number | null }) {
   );
 }
 
-function MarkEl({ m, t, fresh, passed }: { m: MapMark; t: ThemeId; fresh: boolean; passed: boolean }) {
+function MarkEl({ m, t, fresh, passed, onClick, selected }: { m: MapMark; t: ThemeId; fresh: boolean; passed: boolean; onClick?: () => void; selected?: boolean }) {
   const hollow = m.source === 'label';
   const g = m.grade;
-  const cls = `sba-mark sba-mark--${m.kind} sba-mark--${m.source}${fresh ? ' is-fresh' : ''}${passed ? ' is-passed' : ''}${g ? ` g${g}` : ''}`;
+  const cls = `sba-mark sba-mark--${m.kind} sba-mark--${m.source}${fresh ? ' is-fresh' : ''}${passed ? ' is-passed' : ''}${g ? ` g${g}` : ''}`
+    + `${m.possible ? ' is-possible' : ''}${onClick ? ' is-tappable' : ''}${selected ? ' is-selected' : ''}`;
+  const tap = onClick ? { onClick: (e: Event) => { e.stopPropagation(); onClick(); }, role: 'button' as const, 'aria-label': 'Speed breaker details', 'data-mark': m.id } : {};
   if (m.kind === 'bump' || (t === 'cockpit' && passed && !hollow)) {
     // cockpit (draft 1): a passed hazard keeps only a dim road mark, no disc
-    return <div class={cls} data-theme={t}><span class="sba-mark__dot" />{fresh && <span class="sba-mark__ping" />}</div>;
+    return <div class={cls} data-theme={t} {...tap}><span class="sba-mark__dot" />{fresh && <span class="sba-mark__ping" />}</div>;
   }
   if (t === 'vivid' && m.kind === 'rough' && !hollow) {
-    return <div class={cls} data-theme={t}><span class="sba-mark__chip"><i />Rough road</span></div>;
+    return <div class={cls} data-theme={t} {...tap}><span class="sba-mark__chip"><i />Rough road</span></div>;
   }
   // grade drives the size, as in the drafts (cockpit disc 34/38/44, vivid token 30/38/46, sign triangle 34/40/48)
   const sizes: Record<ThemeId, [number, number, number]> = { cockpit: [34, 38, 44], vivid: [30, 38, 46], sign: [34, 40, 48] };
@@ -112,7 +120,7 @@ function MarkEl({ m, t, fresh, passed }: { m: MapMark; t: ThemeId; fresh: boolea
   const det = m.source === 'detection';
   const size = hollow ? (t === 'sign' ? 32 : 30) : det ? (t === 'sign' ? 26 : 24) : sizes[t][(g ?? 2) - 1];
   return (
-    <div class={cls} data-theme={t}>
+    <div class={cls} data-theme={t} {...tap}>
       {fresh && <span class="sba-mark__ping" />}
       <HazardIcon kind={m.kind} theme={t} size={size} variant={hollow ? 'hollow' : 'filled'} />
       {!hollow && g ? <Severity grade={g} theme={t} size={t === 'sign' ? size / 42 : 1} class="sba-mark__sev" /> : null}
@@ -400,7 +408,9 @@ export function LiveMap(props: LiveMapProps) {
       {fix && puckEl.current && createPortal(<Puck t={t} heading={heading} />, puckEl.current)}
       {validMarks.map((m) => {
         const el = markEls.current.get(m.id);
-        return el ? <Fragment key={m.id}>{createPortal(<MarkEl m={m} t={t} fresh={now - m.t < freshMs} passed={isPassed(m, fix, heading)} />, el)}</Fragment> : null;
+        const click = props.onMarkClick;
+        return el ? <Fragment key={m.id}>{createPortal(<MarkEl m={m} t={t} fresh={now - m.t < freshMs} passed={isPassed(m, fix, heading)}
+          onClick={click ? () => click(m.id) : undefined} selected={props.selectedId === m.id} />, el)}</Fragment> : null;
       })}
     </div>
   );

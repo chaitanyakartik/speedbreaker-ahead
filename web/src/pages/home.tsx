@@ -201,6 +201,11 @@ export function Home() {
           </a>
         ))}
       </nav>
+      <a class="app-stage app-roadlink" data-stage="road" href="/roadmap" data-testid="stage-road">
+        <span class="app-stage__ic"><HazardIcon kind="breaker" size={40} /></span>
+        <span class="app-stage__txt"><b>Road map</b><span>Every mapped speed breaker, as users see it</span></span>
+        <span class="app-stage__go" aria-hidden="true" />
+      </a>
 
       <h2 class="app-h2">Past drives</h2>
       <div class="app-filterlabel">Phone</div>

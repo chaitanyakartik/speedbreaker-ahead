@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TOKEN_KEY, authHeader, authUrl, getSession, handleAuthStatus, isLoggedIn, login, logout, subscribeAuth } from './auth';
+import { TOKEN_KEY, authHeader, authUrl, getSession, handleAuthStatus, isAdmin, isLoggedIn, login, logout, subscribeAuth } from './auth';
 
 class MemStorage {
   m = new Map<string, string>();
@@ -32,8 +32,21 @@ describe('auth', () => {
     expect(JSON.parse(calls[0].init.body as string)).toEqual({ username: 'user-x', password: 'pw-y' });
     expect(isLoggedIn()).toBe(true);
     expect(authHeader()).toEqual({ Authorization: 'Bearer abc.def' });
-    expect(JSON.parse(store.getItem(TOKEN_KEY)!)).toEqual({ token: 'abc.def', user: 'user-x', expires_at_ms: FUTURE });
+    expect(JSON.parse(store.getItem(TOKEN_KEY)!)).toEqual({ token: 'abc.def', user: 'user-x', role: 'admin', expires_at_ms: FUTURE });
     expect(changes).toBe(1);
+  });
+
+  it('keeps the role from login; a session saved before roles is an admin', async () => {
+    await login('user123', 'user123', async () => json(200, { token: 'u.t', user: 'user123', role: 'user', expires_at_ms: FUTURE }));
+    expect(getSession()?.role).toBe('user');
+    expect(isAdmin()).toBe(false);
+    await login('admin123', 'admin123', async () => json(200, { token: 'a.t', user: 'admin123', role: 'admin', expires_at_ms: FUTURE }));
+    expect(isAdmin()).toBe(true);
+    store.setItem(TOKEN_KEY, JSON.stringify({ token: 'old.t', user: 'admin123', expires_at_ms: FUTURE }));
+    expect(getSession()?.role).toBe('admin');
+    expect(isAdmin()).toBe(true);
+    logout();
+    expect(isAdmin()).toBe(false);
   });
 
   it('401 -> error text, nothing stored', async () => {

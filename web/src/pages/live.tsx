@@ -24,6 +24,7 @@ import { stateLabel, useUploadState } from '../lib/uploader';
 import type { DriveRec } from '../lib/idb';
 import type { LiveEvent } from '../lib/live';
 import { PageHead, StatusBar, VehiclePicker, usePrefs } from './ui';
+import { useAuth } from '../lib/auth';
 
 // Survives route changes (the recorder is a singleton).
 const session = { summary: null as DriveRec | null, epoch: new Map<number, number>() };
@@ -46,6 +47,7 @@ function UploadLine({ id }: { id: string }) {
 }
 
 function Summary({ rec, onNew }: { rec: DriveRec; onNew: () => void }) {
+  const { admin } = useAuth();
   const s = rec.summary;
   const n = rec.drive.client_log?.filter((l) => l.type === 'live_event').length ?? 0;
   return (
@@ -59,7 +61,7 @@ function Summary({ rec, onNew }: { rec: DriveRec; onNew: () => void }) {
       <UploadLine id={rec.drive_id} />
       <div class="app-links">
         <button type="button" class="app-btn app-btn--primary" onClick={onNew} data-testid="live-new">New live drive</button>
-        <a class="app-btn" href={`/drives/${encodeURIComponent(rec.drive_id)}`}>Open the drive</a>
+        {admin && <a class="app-btn" href={`/drives/${encodeURIComponent(rec.drive_id)}`}>Open the drive</a>}
         <a class="app-btn" href="/">Home</a>
       </div>
     </main>

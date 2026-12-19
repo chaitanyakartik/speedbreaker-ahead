@@ -376,3 +376,23 @@ body { font-family: var(--sba-font-ui); }
 [data-theme=sign] .app-btn--primary:disabled { background: transparent; color: var(--sba-text-3); box-shadow: none; }
 .dd-all { font-weight: 600; }
 .dd-legend .app-chip.dd-all:not(.is-on) { opacity: 1; border-style: dashed; }
+
+/* ---------- user home (the "user" login): title, purpose, three big cards, Look ---------- */
+.uh-head { margin: 10px 0 22px; }
+.uh-head__row { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.uh-head__row .app-h1 { flex: 1; min-width: 0; font-size: 32px; }
+.uh-purpose { margin: 10px 0 0; font-size: 17px; line-height: 1.35; color: var(--sba-text-2); max-width: 30ch; }
+.uh-cards { gap: 14px; }
+.uh-cards .app-stage { min-height: 116px; }
+.uh-cards .app-stage__txt b { font-size: 25px; }
+.app-stage[data-stage=road] { --c: var(--sba-good); }
+[data-theme=sign] .app-stage[data-stage=road] { background: var(--sba-good); box-shadow: inset 0 0 0 3px var(--sba-good), inset 0 0 0 6px #fff; }
+.uh-safety { display: flex; gap: 12px; align-items: center; font-size: 14px; color: var(--sba-text-2); }
+.uh-safety .app-btn { flex: none; min-height: 40px; }
+.uh-foot { margin: 28px 0 0; text-align: center; }
+.uh-logout { font: inherit; font-size: 14px; font-weight: 700; color: var(--sba-text-3); background: none; border: 0; padding: 10px 14px; cursor: pointer;
+  text-decoration: underline; text-underline-offset: 3px; }
+[data-theme=cockpit] .uh-head__row .app-h1 { font-size: 30px; }
+[data-theme=sign] .uh-head__row .app-h1 { font-size: 26px; }
+/* admin home: the Road map entry under the stages */
+.app-roadlink { margin-top: 12px; }

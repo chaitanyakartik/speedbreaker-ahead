@@ -95,3 +95,11 @@
   color: #0b0b0c; box-shadow: 0 1px 4px rgba(0,0,0,.5); border: 2px solid #fff; pointer-events: none; }
 .sba-end--start { background: #34c759; }
 .sba-end--end { background: #ff9f0a; }
+
+/* Road map (/roadmap): tappable marks; a "possible" (not yet confirmed) breaker is lighter; the open one gets a ring */
+.sba-mark.is-tappable { pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.sba-mark.is-possible { opacity: .62; filter: saturate(.55); }
+.sba-mark.is-possible .sba-mark__sev { display: none; }
+.sba-mark.is-selected { opacity: 1; filter: none; transform: scale(1.18); z-index: 4; }
+.sba-mark.is-selected::after { content: ""; position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px;
+  border-radius: 50%; border: 3px solid var(--sba-text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--sba-bg) 70%, transparent); pointer-events: none; }

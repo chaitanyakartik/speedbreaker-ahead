@@ -1,0 +1,68 @@
+/* /roadmap: the full-screen map of mapped speed breakers. Every colour is a --sba-* theme token. */
+.rm .sba-livemap { position: absolute; inset: 0; }
+.rm .sba-mark { transform: scale(.8); transition: transform .15s ease-out; }
+.rm .sba-mark.is-selected { transform: scale(1.05); }
+
+/* top: back + title + count, floating over the map */
+.rm-top { position: absolute; z-index: 6; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top)); display: flex; align-items: center; gap: 12px;
+  padding: 10px 14px 10px 10px; border-radius: var(--sba-r-lg); background: color-mix(in srgb, var(--sba-surface) 92%, transparent);
+  border: 1px solid var(--sba-line); box-shadow: var(--sba-shadow); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.rm-back { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: var(--sba-r-md); background: var(--sba-surface-2);
+  color: var(--sba-text); text-decoration: none; }
+.rm-back span { width: 11px; height: 11px; border-left: 2.5px solid currentColor; border-bottom: 2.5px solid currentColor; transform: translateX(2px) rotate(45deg); }
+.rm-title { flex: 1; min-width: 0; }
+.rm-title h1 { margin: 0; font-size: 22px; line-height: 1.05; font-weight: 800; letter-spacing: -.01em; }
+.rm-title p { margin: 3px 0 0; font-size: 14px; color: var(--sba-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rm-title p b { color: var(--sba-breaker); font-weight: 800; font-variant-numeric: tabular-nums; margin-right: 4px; }
+.rm-sim { flex: none; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; padding: 4px 8px; border-radius: 999px;
+  background: color-mix(in srgb, var(--sba-crash) 22%, transparent); color: var(--sba-crash); }
+
+/* bottom: legend, or the tapped breaker's card */
+.rm-bottom { position: absolute; z-index: 6; left: 12px; right: 12px; bottom: calc(30px + env(safe-area-inset-bottom)); }
+.rm-legend, .rm-card { padding: 14px 16px; border-radius: var(--sba-r-lg); background: color-mix(in srgb, var(--sba-surface) 94%, transparent);
+  border: 1px solid var(--sba-line); box-shadow: var(--sba-shadow); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: var(--sba-text); }
+.rm-legend__row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.rm-key { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--sba-r-md); background: var(--sba-surface-2); }
+.rm-key > span:last-child { display: grid; line-height: 1.1; font-size: 13px; font-weight: 700; color: var(--sba-text-2); }
+.rm-key b { font-size: 22px; font-weight: 800; color: var(--sba-text); font-variant-numeric: tabular-nums; }
+.rm-key.is-possible .rm-key__ic, .rm-card__ic.is-possible { opacity: .62; filter: saturate(.55); }
+.rm-legend__note { margin: 10px 2px 0; font-size: 13px; color: var(--sba-text-3); }
+
+.rm-card { animation: rm-up .18s ease-out both; }
+@keyframes rm-up { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .rm-card { animation: none; } }
+.rm-card__head { display: flex; align-items: center; gap: 12px; }
+.rm-card__ic { flex: none; display: grid; place-items: center; }
+.rm-card__title { flex: 1; min-width: 0; display: grid; gap: 4px; justify-items: start; }
+.rm-card__title b { font-size: 20px; font-weight: 800; line-height: 1.05; }
+.rm-tag { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; }
+.rm-tag[data-s=confirmed] { background: var(--sba-breaker); color: var(--sba-on-accent, #000); }
+.rm-tag[data-s=possible] { background: transparent; color: var(--sba-text-2); box-shadow: inset 0 0 0 1.5px var(--sba-line-2); }
+.rm-x { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--sba-surface-2); color: var(--sba-text); cursor: pointer; position: relative; }
+.rm-x span::before, .rm-x span::after { content: ""; position: absolute; left: 50%; top: 50%; width: 16px; height: 2.5px; margin: -1.25px 0 0 -8px; background: currentColor; border-radius: 2px; transform: rotate(45deg); }
+.rm-x span::after { transform: rotate(-45deg); }
+.rm-facts { margin: 14px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; }
+.rm-facts > div { padding: 8px 10px; border-radius: var(--sba-r-md); background: var(--sba-surface-2); }
+.rm-facts dt { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--sba-text-3); }
+.rm-facts dd { margin: 4px 0 0; display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; }
+.rm-num { font-size: 20px; font-variant-numeric: tabular-nums; }
+.rm-card__note { margin: 10px 2px 0; font-size: 13px; color: var(--sba-text-3); }
+
+/* cockpit: thin, instrument-like */
+.rm[data-theme=cockpit] .rm-title h1 { font-weight: 600; letter-spacing: .02em; }
+.rm[data-theme=cockpit] .rm-top, .rm[data-theme=cockpit] .rm-legend, .rm[data-theme=cockpit] .rm-card { background: color-mix(in srgb, #07080a 86%, transparent); }
+.rm[data-theme=cockpit] .rm-key b, .rm[data-theme=cockpit] .rm-num { font-family: var(--sba-font-num); font-weight: 500; }
+.rm[data-theme=cockpit] .rm-tag[data-s=confirmed] { background: transparent; color: var(--sba-breaker); box-shadow: inset 0 0 0 1.5px var(--sba-breaker); }
+
+/* vivid: big rounded sheets, no hairlines */
+.rm[data-theme=vivid] .rm-top, .rm[data-theme=vivid] .rm-legend, .rm[data-theme=vivid] .rm-card { border: 0; border-radius: var(--sba-r-xl); }
+.rm[data-theme=vivid] .rm-title h1 { font-size: 24px; }
+.rm[data-theme=vivid] .rm-back { border-radius: 16px; background: var(--sba-good); color: var(--sba-on-accent); }
+.rm[data-theme=vivid] .rm-key, .rm[data-theme=vivid] .rm-facts > div { border-radius: 18px; }
+
+/* sign: road-sign plates */
+.rm[data-theme=sign] .rm-top, .rm[data-theme=sign] .rm-legend, .rm[data-theme=sign] .rm-card { border-radius: 10px; border-color: #5a6068; backdrop-filter: none; }
+.rm[data-theme=sign] .rm-title h1 { text-transform: uppercase; font-weight: 900; }
+.rm[data-theme=sign] .rm-back { border-radius: 6px; }
+.rm[data-theme=sign] .rm-tag { border-radius: 4px; }
+.rm[data-theme=sign] .rm-tag[data-s=confirmed] { background: var(--sba-kerb); color: var(--sba-sign-black); }

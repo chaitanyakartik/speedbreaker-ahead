@@ -478,7 +478,7 @@ SBA_PORT_API=
 SBA_PORT_WEB=
 SBA_NGROK_DOMAIN=
 SBA_WRITE_PASSCODE=        # local only; on AWS it lives in SSM Parameter Store
-# SBA_LOGIN_USER=admin123 SBA_LOGIN_PASS=admin123   # the one shared login (local defaults; AWS: SSM /sba/login)
+# SBA_LOGIN_USER=admin123 SBA_LOGIN_PASS=admin123   # the admin login (local defaults; + user123/user123 role user; AWS: SSM /sba/login)
 # SBA_AUTH_SECRET=          # token-signing secret; unset = random per API process (AWS: SSM /sba/auth-secret)
 SBA_PARAMS=sba/params/frozen.json   # sba/params/default.json until the freeze
 SBA_CONTRIBUTOR_KEY=drive  # drive (evaluation/demo) | device_day (product)
