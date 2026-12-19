@@ -1,5 +1,7 @@
 /* /roadmap: the full-screen map of mapped speed breakers. Every colour is a --sba-* theme token. */
 .rm .sba-livemap { position: absolute; inset: 0; }
+/* the attribution sits at the very bottom on every look (the Live map's offsets are for its own sheets) */
+.scr.rm[data-theme] .sba-livemap .maplibregl-ctrl-bottom-right { bottom: 0; right: 0; left: auto; z-index: 7; }
 .rm .sba-mark { transform: scale(.8); transition: transform .15s ease-out; }
 .rm .sba-mark.is-selected { transform: scale(1.05); }
 

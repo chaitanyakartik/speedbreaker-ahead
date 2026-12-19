@@ -226,6 +226,8 @@ flowchart LR
   `stage` `survey` / `map`; `/live` and `/drive` turn on crash detection (`CrashOverlay` is mounted once in `App`).
   Same-origin `<a>` clicks are history pushes, so no link reloads the page mid-drive. The older tool pages (`/check`,
   `/debug`, `/drives`, `/map`, `/demo`, `/label`) keep the debug pill and follow the theme through aliased CSS vars.
+  Roles (CONTRACTS §14): the `user` login gets `pages/userhome.tsx` (Live map, Warn, Road map, Look) and every page but
+  `/`, `/live`, `/drive`, `/roadmap`, `/settings` (tools hidden) goes Home; `/roadmap` (both roles) maps the pack's breakers.
   `web/e2e/app.spec.mjs` drives the whole flow in all three themes against a fresh local stack.
 - **Export drive:** downloads the raw chunks as one `.sba.zip`; `make import-drive ZIP=…` ingests it. This covers the
   per-origin storage trap (§6), and it is **how Friday's drives reach the laptop** (Export → AirDrop → import), so the

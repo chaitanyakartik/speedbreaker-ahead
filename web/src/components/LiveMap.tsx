@@ -388,6 +388,13 @@ export function LiveMap(props: LiveMapProps) {
     marksRef.current.forEach((v, id) => { if (!seen.has(id)) { v.marker.remove(); marksRef.current.delete(id); } });
     markEls.current.forEach((_, id) => { if (!seen.has(id)) markEls.current.delete(id); });
   }, [props.marks, t, failed, fix, heading]);
+  // the selected mark (Road map card) on top of its neighbours: each marker element is its own stacking context
+  useEffect(() => {
+    for (const m of validMarks) {
+      const el = markEls.current.get(m.id);
+      if (el) el.style.zIndex = m.id === props.selectedId ? '4' : m.kind === 'bump' ? '1' : '2';
+    }
+  }, [props.selectedId, props.marks]);
 
   const recenter = () => {
     setFollowing(true);
