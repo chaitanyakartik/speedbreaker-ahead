@@ -1,0 +1,134 @@
+/* Cockpit, take B "Colour-coded". Every rule is scoped to html[data-theme=cockpit].
+   One rule set:
+   - colour = which stage (Survey teal, Live map ice-blue, Warn amber); neutral sections get a white bar
+   - white = selected (chips, choice buttons)
+   - content cards = flat fill, near-square corners, no outline
+   - controls (buttons, chips, choices) = lighter fill + visible outline + rounder corners
+   No gradients, glows or blur. */
+
+html[data-theme=cockpit] {
+  --tk-survey: oklch(0.85 0.13 168);
+  --tk-map: oklch(0.93 0.045 222);
+  --tk-warn: oklch(0.83 0.155 76);
+  --tk-card: oklch(0.165 0.006 260);
+  --tk-head: oklch(0.205 0.007 260);
+  --tk-ctl: oklch(0.245 0.008 260);
+  --tk-ctl-line: oklch(1 0 0 / 0.26);
+  --tk-rule: oklch(1 0 0 / 0.13);
+  --tk-neutral: oklch(0.965 0.004 260);
+}
+/* which colour each page's headings carry */
+html[data-theme=cockpit] .app { --sec: var(--tk-neutral); }
+html[data-theme=cockpit] .app.record { --sec: var(--tk-survey); }
+html[data-theme=cockpit] [data-testid=live-setup] { --sec: var(--tk-map); }
+html[data-theme=cockpit] .app:has(.app-head__sub .sba-stage--survey) { --sec: var(--tk-survey); }
+html[data-theme=cockpit] .app:has(.app-head__sub .sba-stage--map) { --sec: var(--tk-map); }
+html[data-theme=cockpit] .app:has(.app-head__sub .sba-stage--warn) { --sec: var(--tk-warn); }
+
+/* ---------- content cards: flat, square-ish, no outline ---------- */
+html[data-theme=cockpit] .app-card,
+html[data-theme=cockpit] .app.record .card {
+  background: var(--tk-card); border: 0; border-radius: 6px; padding: 16px; margin: 14px 0;
+}
+/* on a stage page (Survey, Live map, a drive) each card carries that stage's colour along its top */
+html[data-theme=cockpit] .app.record .app-card,
+html[data-theme=cockpit] .app.record .card,
+html[data-theme=cockpit] [data-testid=live-setup] .app-card,
+html[data-theme=cockpit] .app:has(.app-head__sub .sba-stage) .app-card { border-top: 3px solid var(--sec); }
+/* a card that opens with a heading gets a labelled header strip */
+html[data-theme=cockpit] .app-card > .app-h3:first-child,
+html[data-theme=cockpit] .app.record .card > h3:first-child {
+  margin: -16px -16px 14px !important; padding: 11px 16px 10px; background: var(--tk-head);
+  border-bottom: 1px solid var(--tk-rule); border-radius: 3px 3px 0 0;
+}
+html[data-theme=cockpit] .app-card .app-h3:not(:first-child) { margin-top: 20px; }
+
+/* ---------- headings: a short solid bar in the section colour ---------- */
+html[data-theme=cockpit] .app-h3,
+html[data-theme=cockpit] .app.record .card > h3 {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  font-size: 14px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--sba-text);
+}
+html[data-theme=cockpit] .app-h3::before,
+html[data-theme=cockpit] .app.record .card > h3::before {
+  content: ""; flex: none; width: 4px; height: 15px; background: var(--sec); border-radius: 1px;
+}
+html[data-theme=cockpit] .app.record .card > h3 .dim { text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--sba-text-2); font-size: 14px; }
+
+/* PAST DRIVES: a real section start: divider, bigger, brighter, with its bar */
+html[data-theme=cockpit] .app-h2 {
+  display: flex; align-items: center; gap: 10px;
+  margin: 34px 0 14px; padding-top: 22px; border-top: 1px solid var(--tk-rule);
+  font-size: 17px; font-weight: 700; letter-spacing: .14em; color: var(--sba-text);
+}
+html[data-theme=cockpit] .app-h2::before { content: ""; flex: none; width: 5px; height: 18px; background: var(--sec); border-radius: 1px; }
+
+/* filter labels sit tight on their chips */
+html[data-theme=cockpit] .app-filterlabel { margin: 14px 0 7px; font-size: 12px; letter-spacing: .14em; color: var(--sba-text-2); }
+
+/* day heading: date then a hairline running to the edge */
+html[data-theme=cockpit] .app-day { margin-top: 22px; }
+html[data-theme=cockpit] .app-day__h { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; font-size: 13px; letter-spacing: .14em; color: var(--sba-text-2); }
+html[data-theme=cockpit] .app-day__h::after { content: ""; flex: 1; height: 1px; background: var(--tk-rule); }
+
+/* ---------- controls: lighter fill, visible outline, rounder ---------- */
+html[data-theme=cockpit] .app-btn,
+html[data-theme=cockpit] .app-iconbtn,
+html[data-theme=cockpit] .app.record .card > button {
+  background: var(--tk-ctl); border: 1px solid var(--tk-ctl-line); border-radius: 12px; color: var(--sba-text); font-weight: 700;
+}
+html[data-theme=cockpit] .app.record .card > button { min-height: 48px; padding: 0 18px; font-size: 17px; }
+html[data-theme=cockpit] .app-btn--primary { background: var(--tk-survey); color: #04140c; border-color: transparent; }
+html[data-theme=cockpit] [data-testid=live-setup] .app-btn--primary { background: var(--tk-map); color: #06121a; }
+html[data-theme=cockpit] .app-btn--primary:disabled { background: transparent; color: var(--sba-text-2); border: 1px dashed var(--tk-ctl-line); }
+
+/* choice buttons (vehicle / mount): selected = white fill */
+html[data-theme=cockpit] .app-seg button { background: var(--tk-ctl); border: 1px solid var(--tk-ctl-line); border-radius: 12px; color: var(--sba-text); }
+html[data-theme=cockpit] .app-seg button.on { background: var(--sba-text); color: #07080a; border-color: transparent; box-shadow: none; font-weight: 800; }
+
+/* filter chips: same control language, 44px tall */
+html[data-theme=cockpit] .app-chip { min-height: 44px; border-radius: 12px; background: var(--tk-ctl); border: 1px solid var(--tk-ctl-line); color: var(--sba-text); }
+html[data-theme=cockpit] .app-chip.is-on { background: var(--sba-text); color: #07080a; border-color: transparent; }
+html[data-theme=cockpit] .app-chip small { opacity: .8; }
+/* stage filter chips carry their stage colour as a small square */
+html[data-theme=cockpit] [data-testid^=filter-stage-]:not([data-testid=filter-stage-all])::before { content: ""; width: 10px; height: 10px; border-radius: 2px; background: var(--c); }
+html[data-theme=cockpit] [data-testid=filter-stage-survey] { --c: var(--tk-survey); }
+html[data-theme=cockpit] [data-testid=filter-stage-map] { --c: var(--tk-map); }
+html[data-theme=cockpit] [data-testid=filter-stage-warn] { --c: var(--tk-warn); }
+
+/* toggle checkbox in the page colour */
+html[data-theme=cockpit] .app .toggle input { accent-color: var(--sec); }
+
+/* ---------- home stage cards: flat, a solid colour edge, coloured title ---------- */
+html[data-theme=cockpit] .app-stage { --c: var(--tk-survey); }
+html[data-theme=cockpit] .app-stage[data-stage=map] { --c: var(--tk-map); }
+html[data-theme=cockpit] .app-stage[data-stage=warn] { --c: var(--tk-warn); }
+html[data-theme=cockpit] .app-stage {
+  background: var(--tk-card); border: 0; border-left: 6px solid var(--c); border-radius: 4px; padding: 16px 16px 16px 14px;
+}
+html[data-theme=cockpit] .app-stage__ic { background: color-mix(in oklab, var(--c) 14%, var(--tk-card)); border-radius: 8px; }
+html[data-theme=cockpit] .app-stage__txt b { color: var(--c); }
+html[data-theme=cockpit] .app-stage__go { border-color: var(--c); }
+html[data-theme=cockpit] .app-stages { gap: 10px; }
+
+/* ---------- drive cards: stage colour on the left edge ---------- */
+html[data-theme=cockpit] .app-drive { --c: var(--sba-text-3); background: var(--tk-card); border: 0; border-left: 4px solid var(--c); border-radius: 4px; padding: 14px 14px 14px 14px; }
+html[data-theme=cockpit] .app-drive[data-stage=survey] { --c: var(--tk-survey); }
+html[data-theme=cockpit] .app-drive[data-stage=map] { --c: var(--tk-map); }
+html[data-theme=cockpit] .app-drive[data-stage=warn] { --c: var(--tk-warn); }
+html[data-theme=cockpit] .app-drive[data-mine] { border-left: 4px solid var(--c); padding-left: 14px; }
+html[data-theme=cockpit] .app-drives { gap: 10px; }
+
+/* ---------- settings list ---------- */
+html[data-theme=cockpit] .app-list li:last-child a { border-bottom: 0; }
+html[data-theme=cockpit] .app-list a { border-bottom-color: var(--tk-rule); }
+html[data-theme=cockpit] .app-list a span { color: var(--sba-text-2); }
+
+/* ---------- drive page ---------- */
+html[data-theme=cockpit] .dd-legend { margin-top: 16px; }
+html[data-theme=cockpit] .dd-legend .app-chip.is-on { background: var(--tk-ctl); color: var(--sba-text); border-color: var(--tk-ctl-line); }
+html[data-theme=cockpit] .dd-grid { margin: 20px 0 14px; padding-top: 18px; border-top: 1px solid var(--tk-rule); }
+html[data-theme=cockpit] .dd-grid div { background: var(--tk-card); border-radius: 4px; }
+html[data-theme=cockpit] .dd-grid b { color: var(--sec); }
+html[data-theme=cockpit] .dd-kv { font-size: 15px; }
+html[data-theme=cockpit] .app-card:has(> .dd-kv) { margin-top: 18px; }

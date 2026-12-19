@@ -7,7 +7,7 @@
 
 export type ThemeId = 'cockpit' | 'vivid' | 'sign';
 export const THEME_IDS: readonly ThemeId[] = ['cockpit', 'vivid', 'sign'];
-export const DEFAULT_THEME: ThemeId = 'cockpit';
+export const DEFAULT_THEME: ThemeId = 'vivid'; // owner 2026-12-19: Vivid (Cockpit was the default before)
 
 export type HazardKind = 'breaker' | 'pothole' | 'bump' | 'rough';
 export type RoadKind = 'good' | 'bad';

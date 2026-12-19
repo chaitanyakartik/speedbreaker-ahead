@@ -1,0 +1,139 @@
+/* Cockpit take A, "Panels": raised flat panels, a header strip per panel, outlined square-ish filters,
+   filled buttons. Every rule is scoped to [data-theme=cockpit]. No gradients, glows or blur. */
+
+[data-theme=cockpit] {
+  --pa-panel: oklch(0.205 0.007 260);      /* content panels: clearly lifted off the near-black ground */
+  --pa-panel-edge: oklch(1 0 0 / 0.17);
+  --pa-btn: oklch(0.285 0.008 260);        /* buttons: one step lighter again, filled */
+  --pa-btn-edge: oklch(1 0 0 / 0.26);
+  --pa-rule: oklch(1 0 0 / 0.13);
+}
+
+/* ---------- panels (content cards) ---------- */
+[data-theme=cockpit] .app-card,
+[data-theme=cockpit] .card {
+  background: var(--pa-panel); border: 1px solid var(--pa-panel-edge); border-radius: 12px;
+  padding: 18px 16px; margin: 18px 0; box-shadow: none;
+}
+
+/* panel title = a header strip with a rule under it */
+[data-theme=cockpit] .app-card > .app-h3:first-child,
+[data-theme=cockpit] .app-card > .app-label:first-child {
+  margin: -2px 0 14px; padding-bottom: 12px; border-bottom: 1px solid var(--pa-rule);
+  font-size: 15px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--sba-text);
+}
+[data-theme=cockpit] .app-card > .app-h3:first-child::before,
+[data-theme=cockpit] .app-card > .app-label:first-child::before,
+[data-theme=cockpit] .app-h2::before {
+  content: ""; display: inline-block; width: 4px; height: .9em; margin-right: 10px; vertical-align: -1px;
+  background: var(--sba-breaker); border-radius: 1px;
+}
+/* a second heading inside a panel (PHONE MOUNT) */
+[data-theme=cockpit] .app-card > .app-h3:not(:first-child) {
+  margin: 20px 0 10px; font-size: 13px; font-weight: 700; letter-spacing: .12em; color: var(--sba-text-2);
+}
+
+/* ---------- page section headings ---------- */
+[data-theme=cockpit] .app-h2 {
+  margin: 40px 0 14px; padding-top: 22px; border-top: 1px solid var(--pa-rule);
+  font-size: 17px; font-weight: 700; letter-spacing: .16em; color: var(--sba-text);
+}
+[data-theme=cockpit] .app-card > .app-h2:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+[data-theme=cockpit] .app-card > .app-h2:first-child::before { display: none; }
+
+[data-theme=cockpit] .app-filterlabel {
+  margin: 16px 0 8px; font-size: 12px; font-weight: 700; letter-spacing: .14em; color: var(--sba-text-2);
+}
+
+/* day heading: label + rule running to the edge */
+[data-theme=cockpit] .app-day { margin-top: 26px; }
+[data-theme=cockpit] .app-day__h {
+  display: flex; align-items: center; gap: 12px; margin: 0 0 10px;
+  font-size: 14px; font-weight: 700; letter-spacing: .14em; color: var(--sba-you);
+}
+[data-theme=cockpit] .app-day__h::after { content: ""; flex: 1; height: 1px; background: var(--pa-rule); }
+
+/* ---------- filters: outlined, square-ish, no fill ---------- */
+[data-theme=cockpit] .app-chip {
+  min-height: 44px; padding: 0 14px; border-radius: 6px; background: transparent;
+  border: 1.5px solid var(--sba-line-2); color: var(--sba-text-2); font-weight: 600;
+}
+[data-theme=cockpit] .app-chip.is-on {
+  background: transparent; color: var(--sba-you); border-color: var(--sba-you);
+  box-shadow: inset 0 0 0 1px var(--sba-you);
+}
+[data-theme=cockpit] .app-chip .app-me { border-radius: 3px; }
+[data-theme=cockpit] .app-chips { gap: 8px; }
+[data-theme=cockpit] .dd-legend .app-chip.is-on { background: transparent; color: var(--sba-text); border-color: var(--sba-line-2); box-shadow: none; }
+[data-theme=cockpit] .dd-legend .app-chip.dd-src.is-on { border-color: oklch(1 0 0 / 0.42); }
+
+/* choice buttons (vehicle / mount) read like the filters */
+[data-theme=cockpit] .app-seg button {
+  border-radius: 6px; background: transparent; border: 1.5px solid var(--sba-line-2); color: var(--sba-text-2); min-height: 48px;
+}
+[data-theme=cockpit] .app-seg button.on {
+  background: transparent; color: var(--sba-you); border-color: var(--sba-you); box-shadow: inset 0 0 0 1px var(--sba-you);
+}
+
+/* ---------- buttons: filled, a step lighter than panels ---------- */
+[data-theme=cockpit] .app-btn:not(.app-btn--primary),
+[data-theme=cockpit] .app-iconbtn {
+  background: var(--pa-btn); border: 1px solid var(--pa-btn-edge); color: var(--sba-text); border-radius: 10px;
+}
+[data-theme=cockpit] .app-btn--primary { border-radius: 12px; }
+[data-theme=cockpit] .app-btn--primary:disabled { background: transparent; border: 1.5px dashed var(--sba-line-2); }
+
+/* ---------- home ---------- */
+[data-theme=cockpit] .app-head { margin-bottom: 22px; }
+[data-theme=cockpit] .app-stages { gap: 12px; margin-top: 18px; }
+[data-theme=cockpit] .app-stage {
+  background: var(--pa-panel); border: 1px solid var(--pa-panel-edge); border-left: 5px solid var(--c);
+  border-radius: 12px; padding-left: 14px;
+}
+[data-theme=cockpit] .app-stage__ic { border-radius: 10px; background: color-mix(in srgb, var(--c) 16%, var(--pa-panel)); }
+[data-theme=cockpit] .app-stage__go { border-color: var(--c); }
+
+[data-theme=cockpit] .app-drives { gap: 10px; }
+[data-theme=cockpit] .app-drive {
+  background: var(--pa-panel); border: 1px solid var(--pa-panel-edge); border-radius: 10px; padding: 14px 16px;
+}
+[data-theme=cockpit] .app-drive[data-mine] { border-left: 4px solid var(--sba-you); padding-left: 13px; }
+[data-theme=cockpit] .app-drive .sba-stage { border-radius: 3px; }
+
+/* ---------- settings list ---------- */
+[data-theme=cockpit] .app-list a { min-height: 54px; border-bottom-color: var(--pa-rule); }
+[data-theme=cockpit] .app-list li:last-child a { border-bottom: 0; }
+
+/* ---------- drive page ---------- */
+[data-theme=cockpit] .dd-legend { margin-top: 16px; }
+[data-theme=cockpit] .dd-grid { gap: 8px; margin: 18px 0; }
+[data-theme=cockpit] .dd-grid div { background: var(--pa-panel); border: 1px solid var(--pa-panel-edge); border-radius: 10px; }
+[data-theme=cockpit] .dd-grid span { color: var(--sba-text-2); letter-spacing: .02em; }
+[data-theme=cockpit] .app-sumgrid div { background: var(--pa-panel); border: 1px solid var(--pa-panel-edge); border-radius: 10px; }
+
+/* ---------- round 2 ---------- */
+/* selected filter / choice: a flat ice-blue tint so "on" reads at a glance */
+[data-theme=cockpit] .app-chip.is-on:not(.dd-src):not(.dd-all),
+[data-theme=cockpit] .app-seg button.on { background: color-mix(in srgb, var(--sba-you) 13%, transparent); }
+
+/* legacy calibration card: same header strip; its plain button looks like a button */
+[data-theme=cockpit] .card > h3:first-child {
+  margin: -2px 0 14px; padding-bottom: 12px; border-bottom: 1px solid var(--pa-rule);
+  font-size: 15px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--sba-text); line-height: 1.35;
+}
+[data-theme=cockpit] .card > h3:first-child::before {
+  content: ""; display: inline-block; width: 4px; height: .9em; margin-right: 10px; vertical-align: -1px; background: var(--sba-breaker); border-radius: 1px;
+}
+[data-theme=cockpit] .card > h3:first-child .dim { display: block; margin-top: 4px; text-transform: none; letter-spacing: .01em; font-weight: 500; color: var(--sba-text-2); }
+[data-theme=cockpit] .card button {
+  min-height: 48px; padding: 0 18px; background: var(--pa-btn); border: 1px solid var(--pa-btn-edge); color: var(--sba-text); border-radius: 10px; font-weight: 700;
+}
+
+/* privacy toggle: a clear box to tick */
+[data-theme=cockpit] .app .toggle input { accent-color: var(--sba-good); width: 28px; height: 28px; }
+
+/* drive page: stat tiles are filled readouts (no outline) so they don't look like the outlined filters above */
+[data-theme=cockpit] .dd-grid div, [data-theme=cockpit] .app-sumgrid div { border: 0; background: oklch(0.225 0.008 260); }
+[data-theme=cockpit] .dd-grid { margin-top: 22px; padding-top: 0; }
+[data-theme=cockpit] .dd-kinds { margin-bottom: 4px; }
+[data-theme=cockpit] .app .toggle input:not(:checked) { outline: 2px solid oklch(1 0 0 / 0.45); outline-offset: -2px; border-radius: 4px; }
