@@ -1,0 +1,395 @@
+{
+ "01MA703T6NBNW06103XQEK87DT": {
+  "name": "car 16:43 (new)",
+  "MAIN": {
+   "off_any": {
+    "breaker_taps": 0,
+    "caught": 0,
+    "flags": 0,
+    "on_breaker": 0,
+    "on_pothole": 0,
+    "on_none": 0
+   },
+   "off_rule": {
+    "breaker_taps": 0,
+    "caught": 0,
+    "flags": 0,
+    "on_breaker": 0,
+    "on_pothole": 0,
+    "on_none": 0
+   },
+   "off_cls": {
+    "breaker_taps": 0,
+    "caught": 0,
+    "flags": 0,
+    "on_breaker": 0,
+    "on_pothole": 0,
+    "on_none": 0
+   },
+   "live_any": {
+    "breaker_taps": 0,
+    "caught": 0,
+    "flags": 0,
+    "on_breaker": 0,
+    "on_pothole": 0,
+    "on_none": 0
+   },
+   "live_rule": {
+    "breaker_taps": 0,
+    "caught": 0,
+    "flags": 0,
+    "on_breaker": 0,
+    "on_pothole": 0,
+    "on_none": 0
+   },
+   "live_notable": {
+    "breaker_taps": 0,
+    "caught": 0,
+    "flags": 0,
+    "on_breaker": 0,
+    "on_pothole": 0,
+    "on_none": 0
+   },
+   "live_kind": {
+    "breaker_taps": 0,
+    "caught": 0,
+    "flags": 0,
+    "on_breaker": 0,
+    "on_pothole": 0,
+    "on_none": 0
+   }
+  },
+  "ALL": {
+   "off_any": {
+    "breaker_taps": 4,
+    "caught": 1,
+    "flags": 29,
+    "on_breaker": 1,
+    "on_pothole": 7,
+    "on_none": 21
+   },
+   "off_rule": {
+    "breaker_taps": 4,
+    "caught": 0,
+    "flags": 4,
+    "on_breaker": 0,
+    "on_pothole": 2,
+    "on_none": 2
+   },
+   "off_cls": {
+    "breaker_taps": 4,
+    "caught": 0,
+    "flags": 4,
+    "on_breaker": 0,
+    "on_pothole": 2,
+    "on_none": 2
+   },
+   "live_any": {
+    "breaker_taps": 4,
+    "caught": 3,
+    "flags": 48,
+    "on_breaker": 3,
+    "on_pothole": 9,
+    "on_none": 36
+   },
+   "live_rule": {
+    "breaker_taps": 4,
+    "caught": 1,
+    "flags": 1,
+    "on_breaker": 1,
+    "on_pothole": 0,
+    "on_none": 0
+   },
+   "live_notable": {
+    "breaker_taps": 4,
+    "caught": 0,
+    "flags": 0,
+    "on_breaker": 0,
+    "on_pothole": 0,
+    "on_none": 0
+   },
+   "live_kind": {
+    "breaker_taps": 4,
+    "caught": 1,
+    "flags": 1,
+    "on_breaker": 1,
+    "on_pothole": 0,
+    "on_none": 0
+   }
+  },
+  "mins": {
+   "MAIN": 0.0,
+   "MID": 0.4166666666666665,
+   "SLOW": 4.328833333333323,
+   "UNKNOWN": 0.0
+  },
+  "km": {
+   "MAIN": 0.0,
+   "MID": 0.12874626166048825,
+   "SLOW": 0.6843629234334024,
+   "UNKNOWN": 0.0
+  }
+ },
+ "01MA718YETNJ2XJTDP5GCSD9MW": {
+  "name": "car 17:03 (new)",
+  "MAIN": {
+   "off_any": {
+    "breaker_taps": 6,
+    "caught": 6,
+    "flags": 55,
+    "on_breaker": 6,
+    "on_pothole": 2,
+    "on_none": 47
+   },
+   "off_rule": {
+    "breaker_taps": 6,
+    "caught": 6,
+    "flags": 14,
+    "on_breaker": 6,
+    "on_pothole": 1,
+    "on_none": 7
+   },
+   "off_cls": {
+    "breaker_taps": 6,
+    "caught": 6,
+    "flags": 20,
+    "on_breaker": 6,
+    "on_pothole": 1,
+    "on_none": 13
+   },
+   "live_any": {
+    "breaker_taps": 6,
+    "caught": 6,
+    "flags": 86,
+    "on_breaker": 6,
+    "on_pothole": 2,
+    "on_none": 78
+   },
+   "live_rule": {
+    "breaker_taps": 6,
+    "caught": 1,
+    "flags": 1,
+    "on_breaker": 1,
+    "on_pothole": 0,
+    "on_none": 0
+   },
+   "live_notable": {
+    "breaker_taps": 6,
+    "caught": 1,
+    "flags": 1,
+    "on_breaker": 1,
+    "on_pothole": 0,
+    "on_none": 0
+   },
+   "live_kind": {
+    "breaker_taps": 6,
+    "caught": 1,
+    "flags": 1,
+    "on_breaker": 1,
+    "on_pothole": 0,
+    "on_none": 0
+   }
+  },
+  "ALL": {
+   "off_any": {
+    "breaker_taps": 6,
+    "caught": 6,
+    "flags": 64,
+    "on_breaker": 6,
+    "on_pothole": 3,
+    "on_none": 55
+   },
+   "off_rule": {
+    "breaker_taps": 6,
+    "caught": 6,
+    "flags": 18,
+    "on_breaker": 6,
+    "on_pothole": 2,
+    "on_none": 10
+   },
+   "off_cls": {
+    "breaker_taps": 6,
+    "caught": 6,
+    "flags": 24,
+    "on_breaker": 6,
+    "on_pothole": 2,
+    "on_none": 16
+   },
+   "live_any": {
+    "breaker_taps": 6,
+    "caught": 6,
+    "flags": 121,
+    "on_breaker": 6,
+    "on_pothole": 5,
+    "on_none": 110
+   },
+   "live_rule": {
+    "breaker_taps": 6,
+    "caught": 1,
+    "flags": 1,
+    "on_breaker": 1,
+    "on_pothole": 0,
+    "on_none": 0
+   },
+   "live_notable": {
+    "breaker_taps": 6,
+    "caught": 1,
+    "flags": 1,
+    "on_breaker": 1,
+    "on_pothole": 0,
+    "on_none": 0
+   },
+   "live_kind": {
+    "breaker_taps": 6,
+    "caught": 1,
+    "flags": 1,
+    "on_breaker": 1,
+    "on_pothole": 0,
+    "on_none": 0
+   }
+  },
+  "mins": {
+   "MAIN": 6.199999999999983,
+   "MID": 0.7000000000000005,
+   "SLOW": 7.0703333333333145,
+   "UNKNOWN": 0.0
+  },
+  "km": {
+   "MAIN": 3.031795401447553,
+   "MID": 0.22144798456572123,
+   "SLOW": 0.4996708384306886,
+   "UNKNOWN": 0.0
+  }
+ },
+ "01MA4MR9ZJW8WVYA7GN37P348P": {
+  "name": "bus (tuned on, reference)",
+  "MAIN": {
+   "off_any": {
+    "breaker_taps": 3,
+    "caught": 3,
+    "flags": 43,
+    "on_breaker": 3,
+    "on_pothole": 2,
+    "on_none": 38
+   },
+   "off_rule": {
+    "breaker_taps": 3,
+    "caught": 3,
+    "flags": 3,
+    "on_breaker": 3,
+    "on_pothole": 0,
+    "on_none": 0
+   },
+   "off_cls": {
+    "breaker_taps": 3,
+    "caught": 1,
+    "flags": 3,
+    "on_breaker": 1,
+    "on_pothole": 0,
+    "on_none": 2
+   },
+   "live_any": {
+    "breaker_taps": 3,
+    "caught": 3,
+    "flags": 80,
+    "on_breaker": 3,
+    "on_pothole": 3,
+    "on_none": 74
+   },
+   "live_rule": {
+    "breaker_taps": 3,
+    "caught": 3,
+    "flags": 3,
+    "on_breaker": 3,
+    "on_pothole": 0,
+    "on_none": 0
+   },
+   "live_notable": {
+    "breaker_taps": 3,
+    "caught": 0,
+    "flags": 0,
+    "on_breaker": 0,
+    "on_pothole": 0,
+    "on_none": 0
+   },
+   "live_kind": {
+    "breaker_taps": 3,
+    "caught": 0,
+    "flags": 0,
+    "on_breaker": 0,
+    "on_pothole": 0,
+    "on_none": 0
+   }
+  },
+  "ALL": {
+   "off_any": {
+    "breaker_taps": 7,
+    "caught": 6,
+    "flags": 66,
+    "on_breaker": 6,
+    "on_pothole": 5,
+    "on_none": 55
+   },
+   "off_rule": {
+    "breaker_taps": 7,
+    "caught": 6,
+    "flags": 7,
+    "on_breaker": 6,
+    "on_pothole": 1,
+    "on_none": 0
+   },
+   "off_cls": {
+    "breaker_taps": 7,
+    "caught": 4,
+    "flags": 7,
+    "on_breaker": 4,
+    "on_pothole": 1,
+    "on_none": 2
+   },
+   "live_any": {
+    "breaker_taps": 7,
+    "caught": 6,
+    "flags": 111,
+    "on_breaker": 6,
+    "on_pothole": 9,
+    "on_none": 96
+   },
+   "live_rule": {
+    "breaker_taps": 7,
+    "caught": 5,
+    "flags": 5,
+    "on_breaker": 5,
+    "on_pothole": 0,
+    "on_none": 0
+   },
+   "live_notable": {
+    "breaker_taps": 7,
+    "caught": 0,
+    "flags": 0,
+    "on_breaker": 0,
+    "on_pothole": 0,
+    "on_none": 0
+   },
+   "live_kind": {
+    "breaker_taps": 7,
+    "caught": 0,
+    "flags": 0,
+    "on_breaker": 0,
+    "on_pothole": 0,
+    "on_none": 0
+   }
+  },
+  "mins": {
+   "MAIN": 5.33333333333332,
+   "MID": 1.4333333333333331,
+   "SLOW": 9.083333333333362,
+   "UNKNOWN": 0.0
+  },
+  "km": {
+   "MAIN": 2.5226629510708642,
+   "MID": 0.4255261105004675,
+   "SLOW": 0.6912703119513174,
+   "UNKNOWN": 0.0
+  }
+ }
+}
