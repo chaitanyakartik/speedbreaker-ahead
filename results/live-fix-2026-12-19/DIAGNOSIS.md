@@ -3,14 +3,21 @@
 Drive: car 17:03, `01MA718YETNJ2XJTDP5GCSD9MW` (phone on the seat, uncalibrated, so live used the magnitude |a| - g).
 Reproduce: `diag.py` in this folder (`.venv/bin/python results/live-fix-2026-12-19/diag.py <drive> replay-before/<drive>.car.json`),
 raw output in `diag-01MA718YETNJ2XJTDP5GCSD9MW.json`. The live events come from the replay harness
-(`web/src/lib/replay.test.ts`). It reproduces the phone: 121 live events, the same count the phone logged. The Python
-re-implementation of the live chain gives exactly the logged hf_frac (L0 column = phone's value to 3 decimals). The
-re-run offline chain gives exactly detections.json's hf_frac (OFF column).
+(`web/src/lib/replay.test.ts`). On this drive the replay reproduces the phone exactly: the phone's `client_log` holds
+121 live events, and all 121 have the same t, hf_frac and kind in the replay. The Python re-implementation of the live
+chain gives the same hf_frac as those events to 3 decimals (L0 column). The re-run offline chain gives exactly
+detections.json's hf_frac (OFF column).
+
+The other two drives reproduce less exactly:
+- Bus drive: 111/111 events at the same times, 75 with identical hf and kind. The rest differ slightly (for example
+  0.532 vs 0.618). It was recorded by an earlier live.ts.
+- 16:43 drive: 47 replay events vs 48 logged. 3 logged slow events are not in the replay; 45 are identical.
 
 ## Root cause, in two lines
 The live chain has a high-pass only, with no top edge. Offline hf_frac is computed on the 0.5-20 Hz zero-phase band of a
-50 Hz resample. On a seat-mounted phone, 9-25 % of a breaker window's energy is above 20 Hz (seat/engine vibration). Live
-counted that energy as "sharp", so smooth breakers read hf 0.26-0.43, above the 0.25 cut, and stayed silent.
+50 Hz resample. On this seat-mounted phone, 9-25 % of a breaker window's energy is above 20 Hz. Live counted that
+energy as "sharp", so smooth breakers read hf 0.26-0.43, above the 0.25 cut, and stayed silent. Where the >20 Hz energy
+comes from (seat, engine, phone) was not tested.
 
 ## What each step does to hf_frac (the six main-band breaker taps)
 
@@ -36,8 +43,9 @@ Live hit_len on these six events was 1.33, 1.85, 1.37, 1.44, 1.92 and 1.78 m. Th
   far above offline.
 - **fs, or a naive DFT vs an rfft:** not the cause. The naive DFT on the 50 Hz grid gives the offline number to 4 decimals
   (L4 vs OFF differ only by window).
-- **High-pass, causal 2 x one-pole vs Butterworth:** small, and it pushes the other way. The gentler causal high-pass
-  keeps more energy below 0.5 Hz, which LOWERS hf.
+- **High-pass, causal 2 x one-pole vs Butterworth:** not separated on its own. It is folded into the L2 -> L5 step,
+  which also changes the top edge. It cannot be the main cause, because the top edge alone (L2) already removes half
+  of the excess.
 - **Top of the band (hf_hz cutoff is the same 8 Hz; what differs is everything above 20 Hz): this is the cause.**
   Offline band-passes 0.5-20 Hz (`filters.bp_high_hz`). Live had no low-pass at all, so the 20-30 Hz content of a
   ~60 Hz stream stayed in. On these taps that content is 9-25 % of the window's energy (column "energy above 20 Hz").
@@ -51,9 +59,14 @@ Live hit_len on these six events was 1.33, 1.85, 1.37, 1.44, 1.92 and 1.78 m. Th
   After these three steps L6 matches offline to within 0.02 on all six.
 
 ## About the "0.26-0.91" in the drive-check report
-The events matched one-to-one to the six taps read 0.146-0.433 (L0 above). The 0.91 is a different event: a short
-neighbour inside the 687.6 tap's window (t=685.5 s, hit_len 0.51 m, hf 0.932). It is not the breaker's own event.
-The one matched event at 687.6 (hf 0.146) was the one breaker the phone did pop.
+Not reconciled exactly. The phone-logged live events inside the six tap windows were read from the drive check's own
+`raw-01MA718Y...json`:
+- The events matched to the taps read 0.146-0.433 (the L0 column).
+- One other event sits in a tap window: an unmatched neighbour at t=685.46 s with hit_len 0.51 m and hf 0.932.
+- No event reads 0.91.
+
+So the report's upper end most likely came from that neighbour, but this was not confirmed. The matched event at 687.6
+(hf 0.146) was the one breaker the phone did pop.
 
 ## Fix chosen (implemented in web/src/lib/live.ts)
 When an event closes, the detector now takes its buffered raw signal, from the start of the history buffer to now

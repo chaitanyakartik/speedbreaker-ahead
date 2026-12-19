@@ -448,7 +448,7 @@ export class LiveDetector {
     const span = win.length > 1 ? (win[win.length - 1].t - win[0].t) / 1000 : 0;
     const fs = span > 0 ? (win.length - 1) / span : 0;
     // hf_frac the offline way (features.band_energy_frac on the 0.5-20 Hz zero-phase band, 50 Hz grid): the causal y
-    // keeps 20-30 Hz seat/engine vibration that offline filters out, which read breakers as "sharp" (DIAGNOSIS.md).
+    // keeps the 20-30 Hz content that offline filters out, which read smooth breakers as "sharp" (DIAGNOSIS.md).
     const hf = fs >= p.profile_hi_min_hz ? hfFrac(offlineBand(this.hist, t0, t1, p.rate_hi_hz), p.rate_hi_hz, p.hf_hz) : null;
     const long = (t1 - t0) / 1000 > p.rough_max_s;
 

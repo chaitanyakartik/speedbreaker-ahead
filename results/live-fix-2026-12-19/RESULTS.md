@@ -53,7 +53,7 @@ threshold) was adjusted to rescue it.
 | car 17:03 (car) | 0 -> 6 | 6 | 0 -> 3 (all 3 offline-flagged) |
 | car 17:03 (bus) | 0 -> 11 | 7 | 0 -> 8 (5 offline-flagged) |
 | bus drive (car, as recorded) | 0 -> 0 | - | 0 -> 0 |
-| bus drive (bus wheelbase) | 0 -> 2 | 0 | 0 -> 2 (t=394.1 s and 544.8 s; hit_len 3.6 and 2.0 m with the 5.5 m wheelbase; hf 0.312 -> 0.234 and 0.295 -> 0.179; offline, which used the car wheelbase, did not flag them) |
+| bus drive (bus wheelbase) | 0 -> 2 | 0 | **0 -> 2: WORSE** (t=394.1 s and 544.8 s, see below) |
 | car 16:43 (car) | 0 -> 2 | 1 | 0 -> 0 (all SLOW) |
 | car 16:43 (bus) | 0 -> 1 | 0 | 0 -> 0 |
 
@@ -64,8 +64,15 @@ What this means:
 - The trade-off is real. Pop-ups on the 17:03 main road went from 1 (on a tap) to 10: 6 on breaker taps, 1 on the likely
   missed breaker, 3 on no tap. That is about 1 unexplained pop per km on its 3.0 km of main road.
 - The bus drive as recorded is unchanged.
-- In the bus-wheelbase replay, 2 new main-road pops appear that offline does not have. The longer wheelbase stretches
-  the first-hit cluster, so hit_len passes. This comes from the wheelbase setting, not from the hf fix.
+- In the bus-wheelbase replay, the bus drive got worse: 2 new no-tap main-road pops. The hf fix is what let them
+  through (hf 0.312 -> 0.234 and 0.295 -> 0.179). The offline detector was re-run with both wheelbases at those
+  times (`checks.py`; the window listing is `tail_pairs.py`):
+  - t=394.1: offline has an event at 392.76 s with hf 0.169, so the live hf now agrees with offline. Offline does not
+    flag it because its hit_len is 0.64 m (car wheelbase) or 0.96 m (bus wheelbase), under 1 m. Live measures 3.56 m.
+  - t=544.8: offline has no event at all within 2 s. The causal live trigger fires where the offline one does not.
+
+  So these two pops come from the live trigger and hit_len differing from offline, not from a wrong hf. Before the
+  fix, they were hidden by the over-reading hf. The drive replayed as recorded (`car`) is unchanged.
 - No gate (jolt, speed, threshold) was added to remove these pops. It would have been picked from these same drives.
 
 ## Does live hf_frac now equal offline?
@@ -78,8 +85,15 @@ offline hf|, replayed as car.
 | bus drive, MAIN | 31 | 0.090 | **0.029** | 0.137 | 0.122 |
 | car 16:43, all | 4 | 0.298 | **0.018** | 0.335 | 0.022 |
 
-The tail that remains (max about 0.2-0.26) is on events whose live window differs from the offline one. The live trigger is
-still the causal high-pass, so merges and window ends can differ. The hf formula is not what differs.
+The pairs still off by more than 0.1 were listed with both windows:
+- 17:03: 6 of 43. 4 have window edges more than 0.2 s apart (0.38-1.41 s), from the live trigger and merge.
+- Bus drive: 9 of 48. 6 have windows more than 0.2 s apart.
+- The other 5 have the same window (within 0.1 s). All 5 are sharp events with offline hf 0.48-0.71, and live reads
+  them 0.11-0.20 LOWER (e.g. 0.422 vs 0.626).
+- The remaining causes in those 5 are the magnitude vs vertical axis and the 50 Hz grid phase. They were not separated
+  here.
+- None of the 5 sits near the 0.25 breaker cut. Live reading sharp events lower could, in principle, let a sharp bump
+  pass as a breaker. On these drives it did not: every no-tap main-road pop on the car drive is offline-flagged too.
 
 ## Side effect on log-only kinds (not notable, not popped)
 pothole? needs hf >= 0.35. It is now measured on the offline scale, so fewer events reach it (replayed as car):
