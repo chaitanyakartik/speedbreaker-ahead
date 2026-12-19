@@ -34,8 +34,8 @@ export interface DriveDetail {
   drive: DriveListItem;
   track: TrackPoint[];
   labels: { t_s: number; type: string; lat: number | null; lon: number | null }[];
-  live_events: { t_s: number; kind: string; grade: number | string | null; notable: boolean; lat: number | null; lon: number | null }[];
-  detections: { t_s: number; class: string; lat: number | null; lon: number | null; jolt_peak: number | null }[];
+  live_events: { t_s: number; kind: string; grade: number | string | null; notable: boolean | null; lat: number | null; lon: number | null; hit_len_m?: number | null; hf_frac?: number | null }[];
+  detections: { t_s: number; class: string; lat: number | null; lon: number | null; jolt_peak: number | null; hit_len_m?: number | null; hf_frac?: number | null }[];
 }
 
 export class AuthRequiredError extends Error { constructor() { super('log in to see drives'); this.name = 'AuthRequiredError'; } }

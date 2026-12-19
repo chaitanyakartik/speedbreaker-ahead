@@ -262,7 +262,7 @@ status, simulated}`.
 - The list is built from the Drive items alone (one store scan; no per-drive file read once `listing` is cached).
 
 **`GET /v1/drives/{id}`** → `{"drive": <summary>, "track": [[t_s, lat, lon, speed_kmh]], "labels": [{t_s, type, lat,
-lon}], "live_events": [{t_s, kind, grade, notable, lat, lon}], "detections": [{t_s, class, lat, lon, jolt_peak}]}`
+lon}], "live_events": [{t_s, kind, grade, notable, lat, lon, hit_len_m, hf_frac}], "detections": [{t_s, class, lat, lon, jolt_peak, hit_len_m, hf_frac}]}`
 **plus the legacy top-level fields** `drive_id, status (raw: "done"), run_id, error, provenance, quality, summary` that the
 phone's uploader polls. 404 for an unknown id.
 - `t_s` = seconds since the drive's `started_at` (epoch ms; the first fix when it is missing), 2 decimals, for all four
@@ -275,7 +275,7 @@ phone's uploader polls. 404 for an unknown id.
   Their `t_mono_ms` goes to epoch through the drive's piecewise clock fit (`fit_clock(clock_pairs)`); the log entry's
   own `t_epoch_ms` is only a fallback (it is when it was logged). No clock pairs and no epoch time → `t_s` null.
   A stored lat/lon is used as is; otherwise the nearest fix (full-rate, before decimation) within 3 s, else null.
-- `detections`: `derived/<id>/detections.json` (`t_ms` epoch); `jolt_peak` = `features.jolt_peak` (null if absent).
+- `detections`: `derived/<id>/detections.json` (`t_ms` epoch); `jolt_peak`, `hit_len_m`, `hf_frac` = the same-named `features` (null if absent; live events carry the same two, and `notable` is null on drives recorded before the phone set it; ADDED 2026-12-19 so the page can show only the breaker-rule events).
 
 **Packs through the API.** `GET /v1/packs/<path>` and `GET /v1/voice/<path>` return the public files
 (`pub/packs/…`, `pub/voice/…` through the Storage port: the public bucket on AWS, `$SBA_DATA_DIR/public` locally), no

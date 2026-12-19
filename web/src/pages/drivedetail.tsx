@@ -16,6 +16,7 @@ import { ExportPanel } from './drives';
 import { PageHead, statusWord } from './ui';
 
 type Src = MapMark['source'];
+const KIND_WORD = { breaker: 'Speed breaker', pothole: 'Pothole', bump: 'Bump', rough: 'Rough road' } as const;
 
 export function DriveDetailPage() {
   const t = useTheme();
@@ -24,6 +25,7 @@ export function DriveDetailPage() {
   const [err, setErr] = useState<string | null>(null);
   const [local, setLocal] = useState(false);
   const [show, setShow] = useState<Record<Src, boolean>>({ label: true, live: true, detection: true });
+  const [all, setAll] = useState(false); // false: only events worth showing (pop-ups / breaker rule) + your taps
   const [ready, setReady] = useState(false);
   const map = useRef<MlMap | null>(null);
 
@@ -41,8 +43,12 @@ export function DriveDetailPage() {
 
   const track = useMemo(() => (d ? trackLonLat(d.track) : []), [d]);
   const marks = useMemo(() => (d ? detailMarks(d) : []), [d]);
-  const shown = useMemo(() => marks.filter((m) => show[m.source]), [marks, show]);
-  const n = (s: Src) => marks.filter((m) => m.source === s).length;
+  const kept = (m: MapMark) => all || m.source === 'label' || m.confident === true;
+  const shown = useMemo(() => marks.filter((m) => show[m.source] && kept(m)), [marks, show, all]);
+  const n = (s: Src) => marks.filter((m) => m.source === s && kept(m)).length;
+  const nAll = (s: Src) => marks.filter((m) => m.source === s).length;
+  const hidden = marks.filter((m) => m.source !== 'label' && !kept(m)).length;
+  const kindsShown = (['breaker', 'pothole', 'bump', 'rough'] as const).filter((k) => shown.some((m) => m.kind === k));
 
   // fit the camera to everything once both the map and the data are there
   useEffect(() => {
@@ -74,7 +80,7 @@ export function DriveDetailPage() {
             data-marks-detection={n('detection')} data-map-ready={ready ? '1' : '0'}>
             {track.length || marks.length ? (
               <LiveMap fix={null} follow={false} headingUp={false} pitch={0} zoom={15} center={start} track={track} marks={shown}
-                showRecenter={false} freshMs={0} onReady={(m) => { map.current = m; setReady(true); }} />
+                showRecenter={false} freshMs={0} trackArrows onReady={(m) => { map.current = m; setReady(true); }} />
             ) : <div class="app-empty" style="margin:16px">No GPS positions in this drive.</div>}
           </div>
           <div class="dd-legend" role="group" aria-label="Show on map">
@@ -82,10 +88,25 @@ export function DriveDetailPage() {
             {([['label', 'Your taps', 'hollow'], ['live', 'Live detector', 'filled'], ['detection', 'Offline detector', 'filled']] as const).map(([src, txt, v]) => (
               <button type="button" class={`app-chip dd-src${show[src] ? ' is-on' : ''}`} aria-pressed={show[src]} onClick={() => setShow({ ...show, [src]: !show[src] })} data-testid={`dd-src-${src}`}>
                 {/* the same icon + treatment the map uses for this source */}
-                <span class={`dd-key sba-mark--${src}`}><HazardIcon kind="breaker" variant={v} size={src === 'detection' ? 14 : t === 'sign' ? 22 : 18} theme={t} /></span>{txt}<small>{n(src)}</small>
+                <span class={`dd-key sba-mark--${src}`}><HazardIcon kind="breaker" variant={v} size={src === 'detection' ? 14 : t === 'sign' ? 22 : 18} theme={t} /></span>{txt}<small>{all || src === 'label' ? n(src) : `${n(src)} of ${nAll(src)}`}</small>
               </button>
             ))}
+            <button type="button" class={`app-chip dd-all${all ? ' is-on' : ''}`} aria-pressed={all} onClick={() => setAll(!all)} data-testid="dd-all">
+              {all ? 'All events' : `All events (+${hidden})`}
+            </button>
           </div>
+          <p class="app-note dd-explain" data-testid="dd-explain">
+            {all ? 'Every event the detectors logged, most of them small jolts that were never spoken or shown while driving.'
+              : 'Shown: your taps, the live pop-ups, and offline events that pass the breaker rule. The arrows show the direction of travel.'}
+          </p>
+          {kindsShown.length > 0 && (
+            <div class="dd-kinds" data-testid="dd-kinds" aria-label="What the icons mean">
+              {kindsShown.map((k) => (
+                <span class="dd-kind"><HazardIcon kind={k} variant="filled" size={t === 'sign' ? 20 : 16} theme={t} />{KIND_WORD[k]}</span>
+              ))}
+              <span class="dd-kind"><HazardIcon kind="breaker" variant="hollow" size={t === 'sign' ? 20 : 16} theme={t} />outline = your tap</span>
+            </div>
+          )}
           <div class="dd-grid">
             <div><b>{s!.minutes != null ? s!.minutes.toFixed(1) : '—'}</b><span>minutes</span></div>
             <div><b>{s!.km != null ? s!.km.toFixed(2) : '—'}</b><span>km</span></div>

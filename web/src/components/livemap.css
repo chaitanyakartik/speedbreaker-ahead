@@ -89,3 +89,9 @@
 /* passenger taps are hollow / dashed in every theme, so the detector gets a solid rounded square: a different shape */
 .sba-mark--detection { padding: 3px; border-radius: 9px; border: 2px solid var(--sba-text); background: color-mix(in srgb, var(--sba-bg) 75%, transparent); }
 .sba-mark--detection .sba-mark__sev { display: none; }
+
+/* Start / End pills of a past drive's track */
+.sba-end { padding: 3px 8px; border-radius: 999px; font: 700 12px/1.2 system-ui, sans-serif; letter-spacing: .02em;
+  color: #0b0b0c; box-shadow: 0 1px 4px rgba(0,0,0,.5); border: 2px solid #fff; pointer-events: none; }
+.sba-end--start { background: #34c759; }
+.sba-end--end { background: #ff9f0a; }

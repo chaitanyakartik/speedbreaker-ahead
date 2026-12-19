@@ -254,12 +254,16 @@ def detail(item: dict, raw: dict | None, fix_rows: list[tuple], dets: list | Non
     for e in live_event_entries(d):
         t = _event_epoch(e, to_epoch)
         lat, lon = placed(t, e.get("lat"), e.get("lon"))
+        nb = e.get("notable")  # absent on drives recorded before the phone flagged pop-ups (2026-12-18 and older)
         live.append({"t_s": ts(t), "kind": e.get("kind"), "grade": _num(e.get("grade")),
-                     "notable": bool(e.get("notable")), "lat": lat, "lon": lon})
+                     "notable": nb if isinstance(nb, bool) else None, "lat": lat, "lon": lon,
+                     "hit_len_m": _num(e.get("hit_len_m")), "hf_frac": _num(e.get("hf_frac"))})
     det_out = []
     for x in dets or []:
         t = _num(x.get("t_ms"))
         lat, lon = placed(t, x.get("lat"), x.get("lon"))
+        ft = x.get("features") or {}
         det_out.append({"t_s": ts(t), "class": x.get("class"), "lat": lat, "lon": lon,
-                        "jolt_peak": _num((x.get("features") or {}).get("jolt_peak"))})
+                        "jolt_peak": _num(ft.get("jolt_peak")), "hit_len_m": _num(ft.get("hit_len_m")),
+                        "hf_frac": _num(ft.get("hf_frac"))})
     return {"drive": summary(item), "track": track, "labels": labels, "live_events": live, "detections": det_out}

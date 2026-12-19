@@ -35,6 +35,8 @@ export interface MapMark {
   grade?: 1 | 2 | 3;
   source: 'live' | 'label' | 'detection';
   t: number;                            // epoch ms (newest mark gets the "fresh" ping for a few seconds)
+  /** Drive detail: a detector event worth showing by default (live: it popped/spoke; offline: the breaker rule). */
+  confident?: boolean;
 }
 
 export interface LiveMapProps {
@@ -53,6 +55,8 @@ export interface LiveMapProps {
   /** Screen padding so the puck sits low (e.g. { bottom: 260 } under a bottom sheet). */
   padding?: { top?: number; bottom?: number; left?: number; right?: number };
   showRecenter?: boolean;               // default true
+  /** Past drives: arrows along the track in the direction of travel, and Start / End pills at its ends. */
+  trackArrows?: boolean;
   freshMs?: number;                     // how long a new mark pings (default 4000)
   env?: LocationEnv;                    // tests only
   theme?: ThemeId;
@@ -61,7 +65,7 @@ export interface LiveMapProps {
 }
 
 const DEFAULT_CENTER: [number, number] = [77.5946, 12.9716];
-const TRACK = 'sba-track', HALO = 'sba-halo';
+const TRACK = 'sba-track', HALO = 'sba-halo', ARROW = 'sba-arrow', ARROWS = 'sba-track-arrows';
 const emptyFC = { type: 'FeatureCollection' as const, features: [] };
 
 function Puck({ t, heading }: { t: ThemeId; heading: number | null }) {
@@ -137,6 +141,21 @@ function haloFC(fix: GpsFix | null) {
   return { type: 'FeatureCollection' as const, features: [{ type: 'Feature' as const, properties: {}, geometry: { type: 'Polygon' as const, coordinates: [circleRing(fix.lat, fix.lon, r)] } }] };
 }
 
+/** A chevron pointing east (MapLibre turns line-placed icons along the line, first point to last), in the track colour
+ * with a dark outline so it reads on the track and on the ground. Drawn once per style (setStyle drops images). */
+function addArrowImage(map: MlMap, colour: string) {
+  if (map.hasImage(ARROW) || typeof document === 'undefined') return;
+  const px = 2, w = 22 * px, h = 22 * px;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d');
+  if (!g) return; // jsdom / no canvas: no arrows, nothing breaks
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  const chev = () => { g.beginPath(); g.moveTo(7 * px, 4 * px); g.lineTo(16 * px, 11 * px); g.lineTo(7 * px, 18 * px); g.stroke(); };
+  g.strokeStyle = 'rgba(0,0,0,0.75)'; g.lineWidth = 7 * px; chev();
+  g.strokeStyle = colour; g.lineWidth = 3.5 * px; chev();
+  map.addImage(ARROW, g.getImageData(0, 0, w, h), { pixelRatio: px });
+}
+
 function addOverlayLayers(map: MlMap, t: ThemeId) {
   const c = THEMES[t].map.colours;
   if (!map.getSource(HALO)) map.addSource(HALO, { type: 'geojson', data: emptyFC });
@@ -150,6 +169,11 @@ function addOverlayLayers(map: MlMap, t: ThemeId) {
   } else {
     add({ id: 'sba-track-glow', type: 'line', source: TRACK, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': c.trackGlow, 'line-opacity': t === 'vivid' ? 0.55 : 0.25, 'line-width': t === 'vivid' ? 22 : 9, 'line-blur': t === 'vivid' ? 12 : 6 } });
     add({ id: 'sba-track', type: 'line', source: TRACK, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': c.track, 'line-opacity': t === 'vivid' ? 1 : 0.9, 'line-width': t === 'vivid' ? 9 : 2.5 } });
+  }
+  addArrowImage(map, c.track);
+  if (map.hasImage(ARROW)) {
+    add({ id: ARROWS, type: 'symbol', source: TRACK, layout: { 'symbol-placement': 'line', 'symbol-spacing': 60, 'icon-image': ARROW,
+      'icon-size': t === 'sign' ? 1.15 : 1, 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true, visibility: 'none' } });
   }
 }
 
@@ -270,6 +294,25 @@ export function LiveMap(props: LiveMapProps) {
     const map = mapRef.current;
     (map?.getSource(HALO) as GeoJSONSource | undefined)?.setData(haloFC(fix));
   }, [fix, styleTick]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map?.getLayer(ARROWS)) map.setLayoutProperty(ARROWS, 'visibility', props.trackArrows ? 'visible' : 'none');
+  }, [props.trackArrows, styleTick]);
+
+  // ---- Start / End pills at the track's ends (past drives only)
+  const endsRef = useRef<Marker[]>([]);
+  useEffect(() => {
+    const map = mapRef.current;
+    endsRef.current.forEach((m) => m.remove()); endsRef.current = [];
+    const pts = (props.track ?? []).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+    if (!map || !props.trackArrows || pts.length < 2) return;
+    const pill = (txt: string, cls: string) => { const el = document.createElement('div'); el.className = `sba-end ${cls}`; el.textContent = txt; el.style.zIndex = '2'; return el; };
+    endsRef.current = [
+      new Marker({ element: pill('Start', 'sba-end--start'), anchor: 'bottom', offset: [0, -6] }).setLngLat(pts[0]).addTo(map),
+      new Marker({ element: pill('End', 'sba-end--end'), anchor: 'bottom', offset: [0, -6] }).setLngLat(pts[pts.length - 1]).addTo(map),
+    ];
+    return () => { endsRef.current.forEach((m) => m.remove()); endsRef.current = []; };
+  }, [props.track, props.trackArrows, failed]);
 
   // ---- puck marker (rotates with the map, so the arrow points along the heading on the ground). Its content is a
   // portal (see the JSX below), so no nested preact render roots.

@@ -365,9 +365,14 @@ body { font-family: var(--sba-font-ui); }
 .dd-src[aria-pressed=false] { opacity: .5; text-decoration: line-through; background: transparent; }
 .dd-key { display: inline-grid; place-items: center; }
 .dd-key.sba-mark--detection { padding: 2px; }
+.dd-explain { margin: 4px 0 6px; }
+.dd-kinds { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 10px; font-size: 13px; color: var(--sba-text-2, var(--sba-text)); }
+.dd-kind { display: inline-flex; align-items: center; gap: 6px; }
 
 /* login: the theme's breaker mark above the title; a waiting (disabled) primary button is an outline, not a faded fill */
 .app-loginmark { margin-bottom: 14px; }
 .app-btn--primary:disabled { opacity: 1; background: transparent; color: var(--sba-text-3); border: 1px dashed var(--sba-line-2); box-shadow: none; }
 [data-theme=cockpit] .app-btn--primary:disabled { background: transparent; color: var(--sba-text-3); }
 [data-theme=sign] .app-btn--primary:disabled { background: transparent; color: var(--sba-text-3); box-shadow: none; }
+.dd-all { font-weight: 600; }
+.dd-legend .app-chip.dd-all:not(.is-on) { opacity: 1; border-style: dashed; }

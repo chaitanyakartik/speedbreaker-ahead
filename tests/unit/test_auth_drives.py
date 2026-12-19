@@ -241,7 +241,7 @@ def test_drive_detail_shape_and_fill(env):
     n = 3000  # more fixes than the 2000-point cap
     fixes = [[T0 + i * 1000, 12.9 + i * 1e-5, 77.6, 5.0, 10.0, 90.0, True, False] for i in range(n)]
     track = {"schema": "sba.track/1", "drive_id": did, "fixes": fixes}
-    dets = [{"t_ms": T0 + 100_000, "class": "breaker", "lat": 12.901, "lon": 77.6, "features": {"jolt_peak": 4.2}}]
+    dets = [{"t_ms": T0 + 100_000, "class": "breaker", "lat": 12.901, "lon": 77.6, "features": {"jolt_peak": 4.2, "hit_len_m": 1.9, "hf_frac": 0.06}}]
     drive = {"schema": "sba.drive/1", "drive_id": did, "device_id": "d_me", "provenance": "real",
              "vehicle": {"class": "auto"}, "mount": "seat", "started_at": T0, "ended_at": T0 + n * 1000,
              "clock_pairs": [[T0, 0.0], [T0 + 2_000_000, 2_000_000.0]], "n_chunks": 1, "stage": "survey",
@@ -269,8 +269,10 @@ def test_drive_detail_shape_and_fill(env):
     ev = out["live_events"][0]
     # the event's own t_mono_ms (through the clock fit) wins over the log entry's t_epoch_ms
     assert ev == {"t_s": 70.0, "kind": "breaker", "grade": 2, "notable": True,
-                  "lat": round(12.9 + 70 * 1e-5, 7), "lon": 77.6}
-    assert out["detections"] == [{"t_s": 100.0, "class": "breaker", "lat": 12.901, "lon": 77.6, "jolt_peak": 4.2}]
+                  "lat": round(12.9 + 70 * 1e-5, 7), "lon": 77.6,
+                  "hit_len_m": None, "hf_frac": None}
+    assert out["detections"] == [{"t_s": 100.0, "class": "breaker", "lat": 12.901, "lon": 77.6, "jolt_peak": 4.2,
+                                  "hit_len_m": 1.9, "hf_frac": 0.06}]
     # legacy fields the phone's uploader reads
     assert out["status"] == "done" and "summary" in out and out["drive_id"] == did
 

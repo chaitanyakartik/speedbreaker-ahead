@@ -4,6 +4,7 @@
 import type { HazardKind } from '../theme/themes';
 import type { MapMark } from '../components/LiveMap';
 import type { DriveDetail, TrackPoint } from './drivesapi';
+import { LIVE_BREAKER_MAX_HF, LIVE_PARAMS } from './live';
 
 /** Live detector kinds (live.ts LiveKind) and offline detector classes (detections.json `class`). */
 export function hazardKindOf(k: string | null | undefined): HazardKind | null {
@@ -29,7 +30,23 @@ export function gradeOf(g: unknown): 1 | 2 | 3 | undefined {
 
 const ok = (v: number | null | undefined): v is number => v != null && Number.isFinite(v);
 
-/** Everything in a drive detail that has a position, as marks (t = epoch ms from started_at + t_s). */
+/** The breaker rule the live detector speaks on (hit_len >= 1 m and hf_frac < 0.25; IN-SAMPLE, live.ts), applied to
+ * an offline detection. Without the two features (a server from before 2026-12-19) the detector's own class decides. */
+export function offlineBreaker(x: DriveDetail['detections'][number]): boolean {
+  if (ok(x.hit_len_m) && ok(x.hf_frac)) return breakerRule(x.hit_len_m, x.hf_frac);
+  return x.class === 'breaker';
+}
+const breakerRule = (len: number, hf: number | null | undefined) => len >= LIVE_PARAMS.breaker_min_len_m && (!ok(hf) || hf < LIVE_BREAKER_MAX_HF);
+
+/** A live event worth showing: it popped/spoke (`notable`). Drives recorded before the phone set `notable` (null) get
+ * today's rule on the event's own hit_len / hf_frac, the rule the phone now pops on (live.ts breakerLike). */
+export function liveShown(e: DriveDetail['live_events'][number]): boolean {
+  if (typeof e.notable === 'boolean') return e.notable;
+  return ok(e.hit_len_m) && breakerRule(e.hit_len_m, e.hf_frac);
+}
+
+/** Everything in a drive detail that has a position, as marks (t = epoch ms from started_at + t_s). `confident`: a live
+ * event that popped/spoke (notable), an offline detection passing the breaker rule (drawn as a breaker). */
 export function detailMarks(d: DriveDetail): MapMark[] {
   const t0 = d.drive.started_at ?? 0;
   const at = (t_s: number | null | undefined) => t0 + (ok(t_s) ? t_s * 1000 : 0);
@@ -39,12 +56,14 @@ export function detailMarks(d: DriveDetail): MapMark[] {
     if (kind && ok(l.lat) && ok(l.lon)) out.push({ id: `l${i}`, lat: l.lat, lon: l.lon, kind, source: 'label', t: at(l.t_s) });
   });
   d.live_events.forEach((e, i) => {
-    const kind = hazardKindOf(e.kind);
-    if (kind && ok(e.lat) && ok(e.lon)) out.push({ id: `v${i}`, lat: e.lat, lon: e.lon, kind, grade: gradeOf(e.grade), source: 'live', t: at(e.t_s) });
+    const conf = liveShown(e);
+    const kind = conf && typeof e.notable !== 'boolean' ? 'breaker' : hazardKindOf(e.kind); // old drive: today's call
+    if (kind && ok(e.lat) && ok(e.lon)) out.push({ id: `v${i}`, lat: e.lat, lon: e.lon, kind, grade: gradeOf(e.grade), source: 'live', t: at(e.t_s), confident: conf });
   });
   d.detections.forEach((x, i) => {
-    const kind = hazardKindOf(x.class);
-    if (kind && ok(x.lat) && ok(x.lon)) out.push({ id: `d${i}`, lat: x.lat, lon: x.lon, kind, source: 'detection', t: at(x.t_s) });
+    const conf = offlineBreaker(x);
+    const kind = conf ? 'breaker' : hazardKindOf(x.class);
+    if (kind && ok(x.lat) && ok(x.lon)) out.push({ id: `d${i}`, lat: x.lat, lon: x.lon, kind, source: 'detection', t: at(x.t_s), confident: conf });
   });
   return out;
 }
