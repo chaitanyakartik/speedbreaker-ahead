@@ -2,16 +2,16 @@
 // (docs/CONTRACTS.md §15) for up to three car routes, and each is scored by the REAL speed breakers of the published
 // pack and a SIMULATED road-quality field. All routes are drawn (the selected one bold in the theme's accent, the others
 // muted), the selected route's breakers as icons, and one card per route. Every quality number is tagged SIMULATED.
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { Marker, type GeoJSONSource, type Map as MlMap } from 'maplibre-gl';
 import { useTheme } from '../theme/theme';
 import { THEMES, type ThemeId } from '../theme/themes';
-import { LiveMap, type MapMark } from '../components/LiveMap';
+import { LiveMap } from '../components/LiveMap';
 import { HazardIcon } from '../components/icons';
 import { AuthRequiredError } from '../lib/drivesapi';
 import { boundsOf } from '../lib/marks';
 import {
-  PRESETS, breakerWord, fmtKm, fmtMin, otherBreakersFC, planRoute, poorFC, qualityWord, routesFC, whyLine,
+  PRESETS, selectedBreakersFC, breakerWord, fmtKm, fmtMin, otherBreakersFC, planRoute, poorFC, qualityWord, routesFC, whyLine,
   type LatLon, type RoutePlan, type ScoredRoute,
 } from '../lib/routeapi';
 import { PageHead } from './ui';
@@ -20,7 +20,7 @@ import './navigate.css';
 type Slot = 'from' | 'to';
 interface Pick extends LatLon { name: string }
 
-const SRC_ROUTES = 'nav-routes', SRC_POOR = 'nav-poor', SRC_OTHER = 'nav-other-brk';
+const SRC_ROUTES = 'nav-routes', SRC_POOR = 'nav-poor', SRC_OTHER = 'nav-other-brk', SRC_SEL = 'nav-sel-brk';
 const emptyFC = { type: 'FeatureCollection' as const, features: [] };
 const START_CENTER: [number, number] = [77.665, 12.958];
 
@@ -34,7 +34,7 @@ function routePaint(t: ThemeId) {
 
 function addNavLayers(map: MlMap, t: ThemeId) {
   const p = routePaint(t);
-  for (const id of [SRC_ROUTES, SRC_POOR, SRC_OTHER]) if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: emptyFC });
+  for (const id of [SRC_ROUTES, SRC_POOR, SRC_OTHER, SRC_SEL]) if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: emptyFC });
   const add = (spec: Parameters<MlMap['addLayer']>[0]) => { if (!map.getLayer(spec.id)) map.addLayer(spec); };
   const sel = ['==', ['get', 'sel'], 1] as unknown as boolean;
   const line = { 'line-cap': 'round', 'line-join': 'round' } as const;
@@ -47,8 +47,14 @@ function addNavLayers(map: MlMap, t: ThemeId) {
     paint: { 'line-color': ['case', sel, p.accent, p.muted], 'line-width': ['case', sel, wide, 3.5], 'line-opacity': ['case', sel, 1, 0.85] } });
   add({ id: 'nav-poor', type: 'line', source: SRC_POOR, layout: { 'line-cap': 'butt', 'line-join': 'round' },
     paint: { 'line-color': p.bad, 'line-width': wide - 1, 'line-dasharray': [1.2, 1] } });
+  // breakers as map circles, not DOM icons: a route can cross 20+ of them, and at city zoom icons pile up
+  const brk = THEMES[t].map.colours.breaker;
   add({ id: 'nav-other-brk', type: 'circle', source: SRC_OTHER,
-    paint: { 'circle-radius': 4.5, 'circle-color': THEMES[t].map.colours.breaker, 'circle-stroke-color': p.casing, 'circle-stroke-width': 1.5, 'circle-opacity': 0.9 } });
+    paint: { 'circle-radius': 3.5, 'circle-color': brk, 'circle-stroke-color': p.casing, 'circle-stroke-width': 1, 'circle-opacity': 0.75 } });
+  add({ id: 'nav-sel-brk-halo', type: 'circle', source: SRC_SEL,
+    paint: { 'circle-radius': 11, 'circle-color': brk, 'circle-opacity': t === 'sign' ? 0 : 0.25, 'circle-blur': 0.6 } });
+  add({ id: 'nav-sel-brk', type: 'circle', source: SRC_SEL,
+    paint: { 'circle-radius': t === 'vivid' ? 7 : 6, 'circle-color': brk, 'circle-stroke-color': t === 'sign' ? '#ffffff' : p.casing, 'circle-stroke-width': 2 } });
 }
 
 function pinEl(text: string, cls: string): HTMLDivElement {
@@ -158,13 +164,14 @@ export function NavigatePage() {
     (m.getSource(SRC_ROUTES) as GeoJSONSource | undefined)?.setData(routesFC(rs, s));
     (m.getSource(SRC_POOR) as GeoJSONSource | undefined)?.setData(poorFC(rs, s));
     (m.getSource(SRC_OTHER) as GeoJSONSource | undefined)?.setData(otherBreakersFC(rs, s));
+    (m.getSource(SRC_SEL) as GeoJSONSource | undefined)?.setData(selectedBreakersFC(rs, s));
   }
   useEffect(pushData, [plan, selected, ready]);
   // a theme swap restyles the map; the layers come back on style.load with the new theme's colours
   useEffect(() => {
     const m = map.current;
     if (!m) return;
-    for (const id of ['nav-route-case', 'nav-route-glow', 'nav-route', 'nav-poor', 'nav-other-brk']) if (m.getLayer(id)) m.removeLayer(id);
+    for (const id of ['nav-route-case', 'nav-route-glow', 'nav-route', 'nav-poor', 'nav-other-brk', 'nav-sel-brk-halo', 'nav-sel-brk']) if (m.getLayer(id)) m.removeLayer(id);
     try { addNavLayers(m, t); pushData(); } catch { /* style still loading: style.load re-adds */ }
   }, [t]);
 
@@ -191,7 +198,7 @@ export function NavigatePage() {
     const m = map.current;
     if (!m || !plan) return;
     const b = boundsOf(plan.routes.flatMap((r) => r.polyline));
-    if (b) m.fitBounds(b, { padding: { top: 60, bottom: 40, left: 36, right: 36 }, maxZoom: 16, duration: 500 });
+    if (b) m.fitBounds(b, { padding: { top: 64, bottom: 40, left: 52, right: 52 }, maxZoom: 16, duration: 500 });
   }, [plan]);
 
   const find = async () => {
@@ -212,9 +219,6 @@ export function NavigatePage() {
   const swap = () => { setFrom(to); setTo(from); setPlan(null); setSelected(null); };
 
   const sel = plan?.routes.find((r) => r.id === selected) ?? null;
-  const marks: MapMark[] = useMemo(() => (sel?.breakers.positions ?? []).map((b) => ({
-    id: `nav-${b.id}`, lat: b.lat, lon: b.lon, kind: 'breaker', source: 'live', t: 0, confident: true,
-  })), [sel]);
   const why = plan ? whyLine(plan.routes) : null;
   const routesSim = plan?.routes_source === 'SIMULATED';
 
@@ -249,9 +253,9 @@ export function NavigatePage() {
       </div>
 
       <div class="dd-map nav-map" data-testid="nav-map" data-map-ready={ready ? '1' : '0'} data-routes={plan?.routes.length ?? 0}>
-        <LiveMap fix={null} follow={false} headingUp={false} pitch={0} zoom={12.6} center={START_CENTER} marks={marks}
+        <LiveMap fix={null} follow={false} headingUp={false} pitch={0} zoom={12.6} center={START_CENTER}
           showRecenter={false} freshMs={0} onReady={onReady} />
-        <div class="nav-maphint" aria-hidden="true">Tap the map to set the {slot === 'from' ? 'start' : 'destination'}</div>
+        {!plan && <div class="nav-maphint" aria-hidden="true">Tap the map to set the {slot === 'from' ? 'start' : 'destination'}</div>}
       </div>
 
       <button type="button" class="app-btn app-btn--primary app-btn--wide nav-find" disabled={!from || !to || busy} onClick={find} data-testid="nav-find">
@@ -270,7 +274,7 @@ export function NavigatePage() {
             <span><i class="nav-key nav-key--sel" />Selected route</span>
             <span><i class="nav-key nav-key--other" />Other routes</span>
             <span><i class="nav-key nav-key--poor" />Poor road (simulated)</span>
-            <span><HazardIcon kind="breaker" variant="filled" size={16} theme={t} />Speed breaker</span>
+            <span><i class="nav-key nav-key--brk" />Speed breaker (mapped)</span>
           </div>
           <p class="app-note nav-foot" data-testid="nav-foot">
             Speed breakers: {plan.breakers_source.n_breakers_in_pack} mapped from real drives

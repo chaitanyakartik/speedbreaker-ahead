@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { breakerWord, fmtMin, otherBreakersFC, planRoute, poorFC, qualityWord, routeLine, routesFC, whyLine, type ScoredRoute } from './routeapi';
+import { breakerWord, fmtMin, otherBreakersFC, selectedBreakersFC, planRoute, poorFC, qualityWord, routeLine, routesFC, whyLine, type ScoredRoute } from './routeapi';
 import { AuthRequiredError } from './drivesapi';
 
 // SIMULATED fixtures: hand-made routes, not from any run.
@@ -52,6 +52,8 @@ describe('map data', () => {
     expect(poorFC(rs, 'B').features).toHaveLength(0);
     expect(otherBreakersFC(rs, 'A').features.map((f) => f.properties.id)).toEqual(['z']);
     expect(otherBreakersFC(rs, null).features.map((f) => f.properties.id)).toEqual(['x', 'y', 'z']);
+    expect(selectedBreakersFC(rs, 'B').features.map((f) => f.properties.id)).toEqual(['y', 'z']);
+    expect(selectedBreakersFC(rs, null).features).toHaveLength(0);
   });
 });
 

@@ -163,3 +163,12 @@ export function otherBreakersFC(routes: ScoredRoute[], selected: string | null):
   }
   return { type: 'FeatureCollection', features: out };
 }
+
+/** Breakers on the selected route (drawn bold). */
+export function selectedBreakersFC(routes: ScoredRoute[], selected: string | null): FC<PointFeature> {
+  const r = routes.find((x) => x.id === selected);
+  return {
+    type: 'FeatureCollection',
+    features: (r?.breakers.positions ?? []).map((b) => ({ type: 'Feature', properties: { id: b.id, at_km: b.at_km }, geometry: { type: 'Point', coordinates: [b.lon, b.lat] } })),
+  };
+}
