@@ -1,0 +1,9 @@
+
+ RUN  v5.1.2 /Users/chaitanyakartik/Projects/speedbreaker-ahead/.claude/worktrees/wf_e3a672bf-451-1/web
+
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  18:57:02
+   Duration  353ms (tests 96%, import 2%, transform 1%, worker 1%)
+

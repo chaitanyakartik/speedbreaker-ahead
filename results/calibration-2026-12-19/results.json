@@ -1,0 +1,582 @@
+{
+ "protocol": "PROTOCOL.md",
+ "drives": {
+  "01MA4MR9ZJW8WVYA7GN37P348P": {
+   "name": "bus 20.6 min (recorded as car)",
+   "main_km": 2.553,
+   "breaker_taps": {
+    "MAIN": 3,
+    "SLOW": 4,
+    "UNKNOWN": 0
+   },
+   "pothole_taps": 10,
+   "dets": 66,
+   "dets_unknown_band": 0
+  },
+  "01MA703T6NBNW06103XQEK87DT": {
+   "name": "car 16:43",
+   "main_km": 0.0,
+   "breaker_taps": {
+    "MAIN": 0,
+    "SLOW": 4,
+    "UNKNOWN": 0
+   },
+   "pothole_taps": 11,
+   "dets": 29,
+   "dets_unknown_band": 0
+  },
+  "01MA718YETNJ2XJTDP5GCSD9MW": {
+   "name": "car 17:03",
+   "main_km": 2.956,
+   "breaker_taps": {
+    "MAIN": 6,
+    "SLOW": 0,
+    "UNKNOWN": 0
+   },
+   "pothole_taps": 6,
+   "dets": 64,
+   "dets_unknown_band": 0
+  },
+  "01MA72TV0KG7Y7EEW5W3YJVQMQ": {
+   "name": "car 17:31",
+   "main_km": 1.03,
+   "breaker_taps": {
+    "MAIN": 1,
+    "SLOW": 0,
+    "UNKNOWN": 0
+   },
+   "pothole_taps": 2,
+   "dets": 39,
+   "dets_unknown_band": 0
+  }
+ },
+ "folds": [
+  {
+   "test": "01MA4MR9ZJW8WVYA7GN37P348P",
+   "train": [
+    "01MA703T6NBNW06103XQEK87DT",
+    "01MA718YETNJ2XJTDP5GCSD9MW",
+    "01MA72TV0KG7Y7EEW5W3YJVQMQ"
+   ],
+   "rule": {
+    "L": 0.8,
+    "Hc": 0.25,
+    "J": 2.5
+   },
+   "train_main_f1": 0.875,
+   "tied": 6,
+   "test_scores": {
+    "MAIN": {
+     "tp": 3,
+     "fn": 0,
+     "fp": 0,
+     "fp_pothole_tap": 0,
+     "fp_no_tap": 0,
+     "btaps": 3
+    },
+    "ALL": {
+     "tp": 6,
+     "fn": 1,
+     "fp": 0,
+     "fp_pothole_tap": 0,
+     "fp_no_tap": 0,
+     "btaps": 7
+    }
+   },
+   "tied_test_main_tp_fp_fn": [
+    [
+     3,
+     0,
+     0
+    ]
+   ],
+   "protocol_tied_test_main_tp_fp_fn": [
+    [
+     3,
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "test": "01MA703T6NBNW06103XQEK87DT",
+   "train": [
+    "01MA4MR9ZJW8WVYA7GN37P348P",
+    "01MA718YETNJ2XJTDP5GCSD9MW",
+    "01MA72TV0KG7Y7EEW5W3YJVQMQ"
+   ],
+   "rule": {
+    "L": 0.8,
+    "Hc": 0.25,
+    "J": 2.5
+   },
+   "train_main_f1": 0.9090909090909091,
+   "tied": 6,
+   "test_scores": {
+    "MAIN": {
+     "tp": 0,
+     "fn": 0,
+     "fp": 0,
+     "fp_pothole_tap": 0,
+     "fp_no_tap": 0,
+     "btaps": 0
+    },
+    "ALL": {
+     "tp": 0,
+     "fn": 4,
+     "fp": 6,
+     "fp_pothole_tap": 3,
+     "fp_no_tap": 3,
+     "btaps": 4
+    }
+   },
+   "tied_test_main_tp_fp_fn": [
+    [
+     0,
+     0,
+     0
+    ]
+   ],
+   "protocol_tied_test_main_tp_fp_fn": [
+    [
+     0,
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "test": "01MA718YETNJ2XJTDP5GCSD9MW",
+   "train": [
+    "01MA4MR9ZJW8WVYA7GN37P348P",
+    "01MA703T6NBNW06103XQEK87DT",
+    "01MA72TV0KG7Y7EEW5W3YJVQMQ"
+   ],
+   "rule": {
+    "L": 0.8,
+    "Hc": 0.25,
+    "J": 2.5
+   },
+   "train_main_f1": 1.0,
+   "tied": 12,
+   "test_scores": {
+    "MAIN": {
+     "tp": 6,
+     "fn": 0,
+     "fp": 2,
+     "fp_pothole_tap": 1,
+     "fp_no_tap": 1,
+     "btaps": 6
+    },
+    "ALL": {
+     "tp": 6,
+     "fn": 0,
+     "fp": 3,
+     "fp_pothole_tap": 1,
+     "fp_no_tap": 2,
+     "btaps": 6
+    }
+   },
+   "tied_test_main_tp_fp_fn": [
+    [
+     6,
+     2,
+     0
+    ],
+    [
+     6,
+     5,
+     0
+    ],
+    [
+     6,
+     9,
+     0
+    ],
+    [
+     6,
+     10,
+     0
+    ],
+    [
+     6,
+     12,
+     0
+    ]
+   ],
+   "protocol_tied_test_main_tp_fp_fn": [
+    [
+     6,
+     2,
+     0
+    ]
+   ]
+  },
+  {
+   "test": "01MA72TV0KG7Y7EEW5W3YJVQMQ",
+   "train": [
+    "01MA4MR9ZJW8WVYA7GN37P348P",
+    "01MA703T6NBNW06103XQEK87DT",
+    "01MA718YETNJ2XJTDP5GCSD9MW"
+   ],
+   "rule": {
+    "L": 1.2,
+    "Hc": 0.25,
+    "J": 3
+   },
+   "train_main_f1": 0.9473684210526315,
+   "tied": 12,
+   "test_scores": {
+    "MAIN": {
+     "tp": 0,
+     "fn": 1,
+     "fp": 0,
+     "fp_pothole_tap": 0,
+     "fp_no_tap": 0,
+     "btaps": 1
+    },
+    "ALL": {
+     "tp": 0,
+     "fn": 1,
+     "fp": 0,
+     "fp_pothole_tap": 0,
+     "fp_no_tap": 0,
+     "btaps": 1
+    }
+   },
+   "tied_test_main_tp_fp_fn": [
+    [
+     0,
+     0,
+     1
+    ]
+   ],
+   "protocol_tied_test_main_tp_fp_fn": [
+    [
+     0,
+     0,
+     1
+    ]
+   ]
+  }
+ ],
+ "current_rule": {
+  "01MA4MR9ZJW8WVYA7GN37P348P": {
+   "MAIN": {
+    "tp": 3,
+    "fn": 0,
+    "fp": 0,
+    "fp_pothole_tap": 0,
+    "fp_no_tap": 0,
+    "btaps": 3
+   },
+   "ALL": {
+    "tp": 6,
+    "fn": 1,
+    "fp": 1,
+    "fp_pothole_tap": 1,
+    "fp_no_tap": 0,
+    "btaps": 7
+   }
+  },
+  "01MA703T6NBNW06103XQEK87DT": {
+   "MAIN": {
+    "tp": 0,
+    "fn": 0,
+    "fp": 0,
+    "fp_pothole_tap": 0,
+    "fp_no_tap": 0,
+    "btaps": 0
+   },
+   "ALL": {
+    "tp": 0,
+    "fn": 4,
+    "fp": 4,
+    "fp_pothole_tap": 2,
+    "fp_no_tap": 2,
+    "btaps": 4
+   }
+  },
+  "01MA718YETNJ2XJTDP5GCSD9MW": {
+   "MAIN": {
+    "tp": 6,
+    "fn": 0,
+    "fp": 8,
+    "fp_pothole_tap": 1,
+    "fp_no_tap": 7,
+    "btaps": 6
+   },
+   "ALL": {
+    "tp": 6,
+    "fn": 0,
+    "fp": 12,
+    "fp_pothole_tap": 2,
+    "fp_no_tap": 10,
+    "btaps": 6
+   }
+  },
+  "01MA72TV0KG7Y7EEW5W3YJVQMQ": {
+   "MAIN": {
+    "tp": 0,
+    "fn": 1,
+    "fp": 0,
+    "fp_pothole_tap": 0,
+    "fp_no_tap": 0,
+    "btaps": 1
+   },
+   "ALL": {
+    "tp": 0,
+    "fn": 1,
+    "fp": 1,
+    "fp_pothole_tap": 0,
+    "fp_no_tap": 1,
+    "btaps": 1
+   }
+  },
+  "pooled_all4": {
+   "MAIN": {
+    "tp": 9,
+    "fn": 1,
+    "fp": 8,
+    "fp_pothole_tap": 1,
+    "fp_no_tap": 7,
+    "btaps": 10,
+    "precision": 0.5294117647058824,
+    "recall": 0.9,
+    "f1": 0.6666666666666666
+   },
+   "ALL": {
+    "tp": 12,
+    "fn": 6,
+    "fp": 18,
+    "fp_pothole_tap": 5,
+    "fp_no_tap": 13,
+    "btaps": 18,
+    "precision": 0.4,
+    "recall": 0.6666666666666666,
+    "f1": 0.5
+   }
+  },
+  "pooled_3_unseen": {
+   "MAIN": {
+    "tp": 6,
+    "fn": 1,
+    "fp": 8,
+    "fp_pothole_tap": 1,
+    "fp_no_tap": 7,
+    "btaps": 7,
+    "precision": 0.42857142857142855,
+    "recall": 0.8571428571428571,
+    "f1": 0.5714285714285714
+   },
+   "ALL": {
+    "tp": 6,
+    "fn": 5,
+    "fp": 17,
+    "fp_pothole_tap": 4,
+    "fp_no_tap": 13,
+    "btaps": 11,
+    "precision": 0.2608695652173913,
+    "recall": 0.5454545454545454,
+    "f1": 0.35294117647058826
+   }
+  },
+  "fp_per_main_km_all4": 1.2234299201259433,
+  "fp_per_main_km_3unseen": 2.0071493250998027
+ },
+ "live": {
+  "01MA4MR9ZJW8WVYA7GN37P348P": {
+   "MAIN": {
+    "tp": 3,
+    "fn": 0,
+    "fp": 0,
+    "fp_pothole_tap": 0,
+    "fp_no_tap": 0,
+    "btaps": 3,
+    "pops": 3
+   },
+   "ALL": {
+    "tp": 5,
+    "fn": 2,
+    "fp": 0,
+    "fp_pothole_tap": 0,
+    "fp_no_tap": 0,
+    "btaps": 7,
+    "pops": 5
+   }
+  },
+  "01MA703T6NBNW06103XQEK87DT": {
+   "MAIN": {
+    "tp": 0,
+    "fn": 0,
+    "fp": 0,
+    "fp_pothole_tap": 0,
+    "fp_no_tap": 0,
+    "btaps": 0,
+    "pops": 0
+   },
+   "ALL": {
+    "tp": 1,
+    "fn": 3,
+    "fp": 4,
+    "fp_pothole_tap": 2,
+    "fp_no_tap": 2,
+    "btaps": 4,
+    "pops": 5
+   }
+  },
+  "01MA718YETNJ2XJTDP5GCSD9MW": {
+   "MAIN": {
+    "tp": 6,
+    "fn": 0,
+    "fp": 4,
+    "fp_pothole_tap": 1,
+    "fp_no_tap": 3,
+    "btaps": 6,
+    "pops": 10
+   },
+   "ALL": {
+    "tp": 6,
+    "fn": 0,
+    "fp": 7,
+    "fp_pothole_tap": 1,
+    "fp_no_tap": 6,
+    "btaps": 6,
+    "pops": 13
+   }
+  },
+  "01MA72TV0KG7Y7EEW5W3YJVQMQ": {
+   "MAIN": {
+    "tp": 0,
+    "fn": 1,
+    "fp": 1,
+    "fp_pothole_tap": 0,
+    "fp_no_tap": 1,
+    "btaps": 1,
+    "pops": 1
+   },
+   "ALL": {
+    "tp": 0,
+    "fn": 1,
+    "fp": 2,
+    "fp_pothole_tap": 0,
+    "fp_no_tap": 2,
+    "btaps": 1,
+    "pops": 2
+   }
+  },
+  "pooled": {
+   "MAIN": {
+    "tp": 9,
+    "fn": 1,
+    "fp": 5,
+    "fp_pothole_tap": 1,
+    "fp_no_tap": 4,
+    "btaps": 10,
+    "precision": 0.6428571428571429,
+    "recall": 0.9,
+    "f1": 0.75,
+    "fp_per_main_km": 0.7646437000787146
+   },
+   "ALL": {
+    "tp": 12,
+    "fn": 6,
+    "fp": 13,
+    "fp_pothole_tap": 3,
+    "fp_no_tap": 10,
+    "btaps": 18,
+    "precision": 0.48,
+    "recall": 0.6666666666666666,
+    "f1": 0.5581395348837209
+   }
+  }
+ },
+ "pooled_lodo_main_f1_range_over_ties": [
+  0.5806451612903226,
+  0.8571428571428571
+ ],
+ "lodo_3_nonbus": {
+  "MAIN": {
+   "tp": 6,
+   "fn": 1,
+   "fp": 2,
+   "fp_pothole_tap": 1,
+   "fp_no_tap": 1,
+   "btaps": 7,
+   "precision": 0.75,
+   "recall": 0.8571428571428571,
+   "f1": 0.8,
+   "fp_per_main_km": 0.5017873312749507
+  },
+  "ALL": {
+   "tp": 6,
+   "fn": 5,
+   "fp": 9,
+   "fp_pothole_tap": 4,
+   "fp_no_tap": 5,
+   "btaps": 11,
+   "precision": 0.4,
+   "recall": 0.5454545454545454,
+   "f1": 0.46153846153846156
+  }
+ },
+ "pooled_lodo": {
+  "MAIN": {
+   "tp": 9,
+   "fn": 1,
+   "fp": 2,
+   "fp_pothole_tap": 1,
+   "fp_no_tap": 1,
+   "btaps": 10,
+   "precision": 0.8181818181818182,
+   "recall": 0.9,
+   "f1": 0.8571428571428571,
+   "fp_per_main_km": 0.30585748003148583
+  },
+  "ALL": {
+   "tp": 12,
+   "fn": 6,
+   "fp": 9,
+   "fp_pothole_tap": 4,
+   "fp_no_tap": 5,
+   "btaps": 18,
+   "precision": 0.5714285714285714,
+   "recall": 0.6666666666666666,
+   "f1": 0.6153846153846154
+  }
+ },
+ "main_km_total": 6.538993258540266,
+ "final_fit": {
+  "rule": {
+   "L": 0.8,
+   "Hc": 0.25,
+   "J": 2.5
+  },
+  "train_main_f1": 0.9090909090909091,
+  "tied": 6,
+  "in_sample": {
+   "MAIN": {
+    "tp": 10,
+    "fn": 0,
+    "fp": 2,
+    "fp_pothole_tap": 1,
+    "fp_no_tap": 1,
+    "btaps": 10,
+    "precision": 0.8333333333333334,
+    "recall": 1.0,
+    "f1": 0.9090909090909091
+   },
+   "ALL": {
+    "tp": 13,
+    "fn": 5,
+    "fp": 10,
+    "fp_pothole_tap": 4,
+    "fp_no_tap": 6,
+    "btaps": 18,
+    "precision": 0.5652173913043478,
+    "recall": 0.7222222222222222,
+    "f1": 0.6341463414634146
+   }
+  }
+ }
+}
