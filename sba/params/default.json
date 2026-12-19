@@ -67,8 +67,11 @@
   },
   "classify": {
     "_spec": "SPEC 8.7 rules v1, level 1",
-    "breaker_min_len_m": 1.0,
-    "breaker_max_hf_frac": 0.35
+    "_calibrated": "2026-12-19 leave-one-drive-out on 4 labelled drives, results/calibration-2026-12-19 (was L 1.0 / hf 0.35, no jolt cut)",
+    "breaker_min_len_m": 0.8,
+    "breaker_max_hf_frac": 0.25,
+    "breaker_min_jolt_mps2": 2.5,
+    "rumble_min_hf_frac": 0.35
   },
   "vehicles": {
     "_spec": "SPEC 8.6 k_thresh, 8.8 wheelbase",

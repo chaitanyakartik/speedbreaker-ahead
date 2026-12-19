@@ -120,11 +120,14 @@ def test_orientation_tilted_mount_and_sign():
 
 
 def test_classify_rules():
-    assert classify.classify(0, {"hit_len_m": 2, "hf_frac": 0.1}, P) == ("bump", None)
-    assert classify.classify(1, {"hit_len_m": 2, "hf_frac": 0.1}, P) == ("breaker", 1.0)
-    assert classify.classify(1, {"hit_len_m": 0.5, "hf_frac": 0.1}, P) == ("bump_unknown", 0.5)
-    assert classify.classify(1, {"hit_len_m": 0.5, "hf_frac": 0.9}, P) == ("bump_unknown", 1.0)
-    assert classify.classify(1, {"hit_len_m": 1.5, "hf_frac": None}, P) == ("breaker", 1.0)
+    j = {"jolt_peak": 3.0}  # strong enough for the calibrated jolt cut (2.5)
+    assert classify.classify(0, {"hit_len_m": 2, "hf_frac": 0.1, **j}, P) == ("bump", None)
+    assert classify.classify(1, {"hit_len_m": 2, "hf_frac": 0.1, **j}, P) == ("breaker", 1.0)
+    assert classify.classify(1, {"hit_len_m": 0.5, "hf_frac": 0.1, **j}, P) == ("bump_unknown", 0.3333)
+    assert classify.classify(1, {"hit_len_m": 0.5, "hf_frac": 0.9, **j}, P) == ("bump_unknown", 0.6667)
+    assert classify.classify(1, {"hit_len_m": 1.5, "hf_frac": None, **j}, P) == ("breaker", 1.0)
+    assert classify.classify(1, {"hit_len_m": 2, "hf_frac": 0.1, "jolt_peak": 2.0}, P)[0] == "bump_unknown"  # too weak
+    assert classify.is_breaker(1, {"hit_len_m": 0.85, "hf_frac": 0.217, "jolt_peak": 2.71}, P)  # the 17:31 breaker
 
 
 def test_bandpass_clips_below_nyquist_at_25hz():

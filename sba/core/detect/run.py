@@ -95,7 +95,11 @@ def detect_drive(drive: dict, chunks: list[dict], params: dict) -> tuple[dict, d
         feats = feat_mod.compute(ev, a_hp, T, speed, sig, wb, fs, grid.profile, v_floor, p)
         if "braking" in flags and not masks.braking_event_kept(a_hp[ev.i0: ev.i1], fs, p):
             continue  # a slow braking dive, not a road impact (SPEC §8.5)
-        if ev.rough:
+        if cls_mod.is_breaker(level, feats, p):
+            klass, conf = "breaker", 1.0
+            if ev.rough:
+                flags.append("rough")
+        elif ev.rough:
             klass, conf = "rough_stretch", None
             flags.append("rough")
         elif ev_mod.is_rumble(ev, speed, fs, p, feats.get("hf_frac")):

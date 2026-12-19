@@ -99,7 +99,7 @@ def is_rumble(ev: Event, speed: np.ndarray, fs: float, p: dict, hf_frac: float |
     not smooth (hf_frac >= breaker_max_hf_frac: strips are sharp; a smooth hump's lobes can be spaced like strips).
     Off when hf_frac is off (25 Hz profile)."""
     e = p["events"]
-    if hf_frac is None or hf_frac < p["classify"]["breaker_max_hf_frac"]:
+    if hf_frac is None or hf_frac < p["classify"].get("rumble_min_hf_frac", p["classify"]["breaker_max_hf_frac"]):
         return False
     runs = trigger_runs(ev.triggers)
     if len(runs) < e["rumble_min_triggers"]:

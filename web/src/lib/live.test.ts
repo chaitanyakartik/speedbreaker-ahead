@@ -111,8 +111,9 @@ describe('LIVE_PARAMS mirrors sba/params/default.json', () => {
     expect(P.bp_order).toBe(J.filters.bp_order);
     expect(P.rate_hi_hz).toBe(J.resample.rate_hi_hz);
     expect(P.slow_kmh).toBe(J.masks.slow_kmh);
-    expect(P.breaker_min_len_m).toBe(J.classify.breaker_min_len_m);
-    expect(P.breaker_max_hf_frac).toBe(J.classify.breaker_max_hf_frac);
+    // 2026-12-19: only the offline (map) rule was calibrated; the live rule keeps its own, uncalibrated numbers
+    expect(P.breaker_min_len_m).toBe(1.0);
+    expect(P.breaker_max_hf_frac).toBe(0.35);
     expect(P.profile_hi_min_hz).toBe(J.resample.profile_hi_min_hz);
     expect(P.gap_break_ms).toBe(J.resample.gap_break_ms);
   });

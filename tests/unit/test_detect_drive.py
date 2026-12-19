@@ -8,7 +8,13 @@ from functools import lru_cache
 import numpy as np
 import pytest
 
-from sba.config import load_params
+from sba.config import load_params as _load_params
+
+def load_params():  # SIMULATED drives: the simulator's humps jolt 1.4-2.2 m/s^2, gentler than the real breakers (3.5-7.5)
+    p = _load_params()  # the jolt cut is calibrated on real drives (results/calibration-2026-12-19), so it is off here
+    p["classify"]["breaker_min_jolt_mps2"] = 0.0
+    return p
+
 from sba.core.detect.resample import RateTooLowError
 from sba.core.detect.run import detect_drive
 from sba.sim.synth_drive import make_drive
