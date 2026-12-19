@@ -230,7 +230,7 @@ describe('CrashDetector: stays quiet', () => {
     ride(st, 10_000, () => 30);
     for (const gl of [1.8, 3.0, 2.4, 0.6]) st.push(scale(MOUNT, gl), 120, 30, 0.05, 10);
     ride(st, 10_000, () => 30);
-    for (const v of ['car', 'auto', 'two_wheeler'] as VehicleClass[]) expect(run(v, st)).toEqual([]);
+    for (const v of ['car', 'auto', 'two_wheeler', 'bus'] as VehicleClass[]) expect(run(v, st)).toEqual([]);
   });
 
   it('a pothole on a phone clipping at 2 g (plateau, but nothing confirms a crash)', () => {

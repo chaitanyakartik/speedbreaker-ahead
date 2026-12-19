@@ -125,6 +125,7 @@ describe('LIVE_PARAMS mirrors sba/params/default.json', () => {
     expect(P.vehicles.car).toEqual(J.vehicles.car);
     expect(P.vehicles.auto).toEqual(J.vehicles.auto);
     expect(P.vehicles.two_wheeler).toEqual(J.vehicles['two-wheeler']);
+    expect(P.vehicles.bus).toEqual(J.vehicles.bus);
   });
 });
 

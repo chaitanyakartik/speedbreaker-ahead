@@ -40,6 +40,7 @@ export const LIVE_PARAMS = {
     car: { k_thresh: 1.0, wheelbase_m: 2.45 },
     auto: { k_thresh: 1.2, wheelbase_m: 2.0 },
     two_wheeler: { k_thresh: 1.5, wheelbase_m: 1.3 },
+    bus: { k_thresh: 1.0, wheelbase_m: 5.5 },
   } as Record<string, { k_thresh: number; wheelbase_m: number }>,
 };
 export type LiveParams = typeof LIVE_PARAMS;
@@ -302,7 +303,11 @@ export class LiveDetector {
     const y = this.hp.step(s.t, raw);
     const warm = (s.t - this.startT) / 1000 >= WARMUP_S;
     this.hist.push({ t: s.t, y });
-    while (this.hist.length && this.hist[0].t < s.t - 4000) this.hist.shift();
+    // keep 4 s, and never drop a sample of the open event: a slow long-wheelbase crossing (bus at 10 km/h: merge gap
+    // 2.6 s) outlasts 4 s, and finish() then measured hit_len from the wrong place (0.0-0.7 m on real breakers).
+    const keepFrom = this.open ? Math.min(s.t - 4000, this.open.tFirst - this.p.pad_s * 1000) : s.t - 4000;
+    while (this.hist.length && this.hist[0].t < keepFrom) this.hist.shift();
+    while (this.hist.length && this.hist[0].t < s.t - 20000) this.hist.shift(); // hard cap: an event never holds >20 s
     this.trace.push({ t: s.t, y });
     while (this.trace.length && this.trace[0].t < s.t - 10000) this.trace.shift();
     if (!warm) return null;

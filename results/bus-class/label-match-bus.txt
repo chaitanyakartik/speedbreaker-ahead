@@ -1,0 +1,45 @@
+drive 01MA4MR9ZJW8WVYA7GN37P348P: 20.6 min, mount seat, 17 taps (7 breaker, 10 pothole), 50 offline detections, 111 live events; window [tap-4.0s, tap+1.5s]
+  stretch road_good 6-1238 s
+
+== OFFLINE: 10/17 taps matched; 40 of 50 events unmatched
+     100s pothole    7 km/h  -- MISSED --
+     114s pothole   11 km/h  rough_stretch peak 1.52 front 1.38 len 0.72 m hf 0.4568 σbg 0.3258 dt -3.9s
+     390s pothole   22 km/h  rough_stretch peak 3.10 front 3.10 len 1.92 m hf 0.6533 σbg 0.4836 dt -1.8s
+     391s pothole   25 km/h  -- MISSED --
+     442s pothole    7 km/h  -- MISSED --
+     446s pothole    9 km/h  -- MISSED --
+     449s pothole   11 km/h  breaker      peak 1.62 front 1.62 len 1.04 m hf 0.1821 σbg 0.3258 dt +0.4s
+     451s pothole   13 km/h  rumble       peak 2.34 front 2.34 len 1.41 m hf 0.3526 σbg 0.3258 dt +1.2s
+     452s pothole   15 km/h  -- MISSED --
+     519s breaker   14 km/h  breaker      peak 4.61 front 4.61 len 4.10 m hf 0.0595 σbg 0.2377 dt -0.9s
+     569s breaker   13 km/h  rough_stretch peak 7.49 front 3.82 len 4.74 m hf 0.0345 σbg 0.3998 dt -0.9s
+     704s breaker   17 km/h  rough_stretch peak 4.22 front 1.82 len 3.06 m hf 0.1495 σbg 0.3059 dt -2.7s
+     729s pothole   15 km/h  -- MISSED --
+     732s breaker   12 km/h  breaker      peak 7.51 front 5.39 len 4.76 m hf 0.0294 σbg 0.4604 dt -0.5s
+     795s breaker    5 km/h  -- MISSED --
+     993s breaker   10 km/h  rough_stretch peak 2.69 front 1.36 len 2.07 m hf 0.1016 σbg 0.3258 dt -2.9s
+    1042s breaker   11 km/h  breaker      peak 3.01 front 3.01 len 3.01 m hf 0.0372 σbg 0.4622 dt -1.4s
+  unmatched by class: {'bump_unknown': 30, 'rough_stretch': 5, 'breaker': 3, 'rumble': 2}
+  jolt_peak median: matched 3.05  unmatched 1.85; unmatched above the weakest matched: 30
+  unmatched at <15 km/h: 0/40
+
+== LIVE: 15/17 taps matched; 96 of 111 events unmatched
+     100s pothole    7 km/h  bump      g3 peak 2.07 thr 1.20 dt -0.0s
+     114s pothole   11 km/h  bump      g1 peak 1.75 thr 1.20 dt -1.9s
+     390s pothole   22 km/h  bump      g2 peak 3.17 thr 1.75 dt -1.7s
+     391s pothole   25 km/h  bump      g1 peak 2.23 thr 1.79 dt +0.1s
+     442s pothole    7 km/h  pothole?  g1 peak 1.58 thr 1.20 dt -0.0s
+     446s pothole    9 km/h  -- MISSED --
+     449s pothole   11 km/h  pothole?  g2 peak 1.66 thr 1.20 dt +0.4s
+     451s pothole   13 km/h  bump      g1 peak 1.39 thr 1.20 dt -0.0s
+     452s pothole   15 km/h  bump      g1 peak 3.23 thr 1.20 dt -0.7s
+     519s breaker   14 km/h  pothole?  g1 peak 2.96 thr 1.20 dt -0.8s
+     569s breaker   13 km/h  rough     g3 peak 4.99 thr 1.54 dt -0.9s
+     704s breaker   17 km/h  rough     g1 peak 3.29 thr 1.20 dt -2.7s
+     729s pothole   15 km/h  pothole?  g1 peak 1.26 thr 1.20 dt -2.0s
+     732s breaker   12 km/h  rough     g2 peak 5.10 thr 1.20 dt -0.7s
+     795s breaker    5 km/h  -- MISSED --
+     993s breaker   10 km/h  rough     g1 peak 1.63 thr 1.20 dt -2.9s
+    1042s breaker   11 km/h  rough     g2 peak 2.88 thr 1.30 dt -1.6s
+  jolt_peak median: matched 2.23  unmatched 1.66; unmatched above the weakest matched: 86
+  unmatched at <15 km/h: 9/96

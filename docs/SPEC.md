@@ -317,7 +317,7 @@ built.)
      missing, and a unit test asserts that no committed GPS fix lies outside it.
    - **The plate and face check and blur apply to every published frame:** the Replay export (640×360), the YouTube
      video and the README screenshots.
-6. **Vehicle class is declared per drive:** car, auto or two-wheeler. Fits and comfort lines are kept per class. Advice
+6. **Vehicle class is declared per drive:** car, auto, two-wheeler or bus. Fits and comfort lines are kept per class. Advice
    fitted on a two-wheeler is never shown to a car.
 
 ---
@@ -708,7 +708,7 @@ difference over ±1 s, smoothed over 1 s. Samples more than 3 s from an accepted
    and masked samples. **Overnight addition:** a window with < 10 s of unmasked samples (drive start, just after a
    stop) uses the drive-level MAD instead (`events.bg_min_history_s`; LEARNINGS).
 2. Threshold `T = max(T_min, k_σ · σ_bg) · vehicle.k_thresh · (1.5 if turn)`, with `T_min` = 1.2 m/s², `k_σ` = 4.0
-   (DEFAULT). `k_thresh`: car 1.0, auto 1.2, two-wheeler 1.5 (DEFAULT).
+   (DEFAULT). `k_thresh`: car 1.0, auto 1.2, two-wheeler 1.5, bus 1.0 (DEFAULT).
 3. Trigger `|a_v_hp| > T` (level 0 uses the band-passed norm).
 4. Window: first trigger − 0.5 s to last + 0.5 s; triggers closer than `max(0.6 s, 1.3 × wheelbase/v)` merge, so front
    and rear axle hits stay one event. Longer than 3.0 s → `rough_stretch` (road quality only, never a hazard).
@@ -772,7 +772,8 @@ beats the rules by ≥ 0.05 on held-out drives with no loss of precision. No dee
 | `hand` / `unknown` | recorded, never merged | 0 |
 
 Vehicles: car (wheelbase 2.45 m DEFAULT, set per car), auto (2.0 m), two-wheeler (1.3 m; roll features off because
-two-wheelers lean; `w_vehicle` = 0.7). Advised speeds are fitted per vehicle class and never mixed.
+two-wheelers lean; `w_vehicle` = 0.7), bus (5.5 m DEFAULT, not measured: published 9-12 m city buses are
+4.9-6.3 m, `docs/evidence/bus-wheelbase-sources.md`). Advised speeds are fitted per vehicle class and never mixed.
 
 ---
 

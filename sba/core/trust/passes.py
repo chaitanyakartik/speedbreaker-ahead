@@ -135,7 +135,7 @@ def drive_passes(hazard: dict, drive: dict, track: dict, imu50: dict | None, det
     fixes = track.get("fixes") or []
     drive_id = drive["drive_id"]
     p = params["passes"]
-    vclass = (drive.get("vehicle") or {}).get("class", "car")
+    vclass = ((drive.get("vehicle") or {}).get("class") or "car").replace("_", "-")  # phone writes two_wheeler
     wb = (drive.get("vehicle") or {}).get("wheelbase_m") or params["vehicles"].get(vclass, params["vehicles"]["car"])[
         "wheelbase_m"]
     members = [m for m in hazard["members"] if m["drive_id"] == drive_id]

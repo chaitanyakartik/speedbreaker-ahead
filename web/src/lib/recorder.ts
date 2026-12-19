@@ -59,7 +59,7 @@ export interface GpsFix {
 // breaker / pothole = one tap at the spot; road_good / road_bad start a stretch that lasts until the next road_* label
 // (road_end closes it; Stop adds road_end if a stretch is open). rating = the old 1/2/3 pad.
 export type LabelType = 'breaker' | 'rating' | 'pothole' | 'road_good' | 'road_bad' | 'road_end';
-export type VehicleClass = 'car' | 'auto' | 'two_wheeler';
+export type VehicleClass = 'car' | 'auto' | 'two_wheeler' | 'bus';
 export type Mount = 'rigid' | 'seat' | 'hand' | 'unknown';
 /** Which phase the drive was recorded in: survey = /record (labels), map = /live, warn = /drive (CONTRACTS §1). */
 export type Stage = 'survey' | 'map' | 'warn';

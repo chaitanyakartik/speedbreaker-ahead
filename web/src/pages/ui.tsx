@@ -34,7 +34,7 @@ export function Seg<T extends string>({ value, options, onChange, disabled, labe
   );
 }
 
-export const VEHICLES: [VehicleClass, string][] = [['car', 'Car'], ['auto', 'Auto'], ['two_wheeler', 'Two-wheeler']];
+export const VEHICLES: [VehicleClass, string][] = [['car', 'Car'], ['auto', 'Auto'], ['two_wheeler', 'Two-wheeler'], ['bus', 'Bus']];
 export const MOUNTS: [Mount, string][] = [['rigid', 'Rigid mount'], ['seat', 'Seat'], ['hand', 'Hand'], ['unknown', 'Unknown']];
 
 export function VehiclePicker({ prefs, setPrefs, disabled }: { prefs: Prefs; setPrefs: (p: Partial<Prefs>) => void; disabled?: boolean }) {

@@ -258,7 +258,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="import_sensorlogger")
     ap.add_argument("zip")
     ap.add_argument("--mount", default="rigid", choices=["rigid", "seat", "hand", "unknown"])
-    ap.add_argument("--vehicle", default="car", choices=["car", "auto", "two-wheeler"])
+    ap.add_argument("--vehicle", default="car", choices=["car", "auto", "two-wheeler", "bus"])
     a = ap.parse_args(argv)
     from sba.config import load_params, make_ports
 

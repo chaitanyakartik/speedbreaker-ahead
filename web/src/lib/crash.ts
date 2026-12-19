@@ -28,7 +28,7 @@ export const CRASH_PARAMS = {
   fall_orient_deg: 45,
   fall_moving_kmh: 8,           // above this the settle branch of (a) needs the orientation change too
   // (b) vehicle crash
-  impact_g: { two_wheeler: 4.0, auto: 4.5, car: 5.0 } as Record<VehicleClass, number>,
+  impact_g: { two_wheeler: 4.0, auto: 4.5, car: 5.0, bus: 5.0 } as Record<VehicleClass, number>,
   tumble_dps: 250,
   tumble_window_ms: 1000,       // +/- around the impact
   tumble_min_rot_deg: 60,       // integrated rotation in the window: one gyro spike is not a tumble

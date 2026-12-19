@@ -72,9 +72,10 @@ const isNotable = (e: LiveEvent): boolean => {
   return n === undefined ? true : n; // a detector without the flag pops every event
 };
 
-export function replay(Det: typeof LiveDetector, label: string) {
+// vehicle: the drive was recorded as 'car' (the app had no bus class then); 'bus' replays it with the bus wheelbase.
+export function replay(Det: typeof LiveDetector, label: string, vehicle = 'car') {
   const { samples, speedAt, taps } = load();
-  const det = new Det({ vehicle: 'car', calib: null });
+  const det = new Det({ vehicle, calib: null });
   const evs: LiveEvent[] = [];
   for (const s of samples) {
     const e = det.push(s, { speedKmh: speedAt(s.t), lat: null, lon: null, quiet: null });
@@ -90,7 +91,7 @@ export function replay(Det: typeof LiveDetector, label: string) {
 
   const t0 = samples[0].t;
   const f = (x: number | null | undefined, k = 2) => (x == null ? '-' : x.toFixed(k));
-  const lines = [`--- replay ${DRIVE} (${label}) ---`, 'tap_s    type     | event kind      notable len_m  hf    dur_s first spd   | notable-match'];
+  const lines = [`--- replay ${DRIVE} (${label}, vehicle ${vehicle}) ---`, 'tap_s    type     | event kind      notable len_m  hf    dur_s first spd   | notable-match'];
   taps.forEach((tap, i) => {
     const j = all.get(i);
     const e = j != null ? evs[j] : null;
@@ -136,5 +137,9 @@ describe.skipIf(!existsSync(DIR))('live detector replay on the labelled bus driv
     expect(totals.notable_on_a_tap).toBeLessThanOrEqual(totals.notable);
     // loose: the drive has 7 breaker taps and the offline detector found 6; the live one should find at least a few
     expect(totals.breaker_taps_as_breaker).toBeGreaterThanOrEqual(2);
+  }, 120_000);  it('as a bus (the vehicle it really was): prints the table, stays sane', () => {
+    const { totals } = replay(LiveDetector, 'current live.ts', 'bus');
+    expect(totals.events).toBeGreaterThan(0);
+    expect(totals.notable).toBeLessThanOrEqual(totals.events);
   }, 120_000);
 });
