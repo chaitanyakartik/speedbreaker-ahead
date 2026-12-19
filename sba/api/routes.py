@@ -561,6 +561,90 @@ ROUTES += [
 
 # ---------------- Navigate: POST /v1/route (docs/CONTRACTS.md §15). Appended by the navigate work package. ------------
 MAX_ROUTE_KM = 60.0  # a guard for a city demo (straight-line distance), not a service limit
+# Cost cap for the billed route provider (design limits, not measurements; per process = per warm Lambda instance):
+ROUTE_CACHE_TTL_S = 600        # a provider answer is reused for 10 min ...
+ROUTE_CACHE_ROUND_M = 50.0     # ... for any from/to that round to the same ~50 m cell
+ROUTE_CACHE_MAX = 500          # entries kept (oldest dropped first)
+ROUTE_CALLS_PER_HOUR = 60      # POST /v1/route calls per client per hour (cache hits included), else 429
+DRIVEN_RELIST_S = 600          # how often the drive-coverage grid looks for newly processed drives
+CLIENT_IP_HEADER = "x-sba-client-ip"  # set by lambda_http / local_server from the connection; a client's value is dropped
+
+
+class _NavState:
+    """Per-ports (per-process) Navigate state: the provider-answer cache, the rate limiter, the drive-coverage grid."""
+
+    def __init__(self):
+        from sba.core.navigate import DrivenGrid
+
+        self.lock = threading.Lock()
+        self.cache: dict[tuple, tuple[int, list]] = {}
+        self.calls: dict[str, list[int]] = {}
+        self.grid = DrivenGrid()
+        self.grid_keys: set[str] = set()
+        self.grid_checked_ms = 0
+        self.grid_error: str | None = None
+
+
+def _nav_state(ports) -> _NavState:
+    st = getattr(ports, "nav_state", None)
+    if st is None:
+        with _ports_lock:
+            st = getattr(ports, "nav_state", None)
+            if st is None:
+                st = ports.nav_state = _NavState()
+    return st
+
+
+def _driven_grid(ports, st: _NavState):
+    """The coverage grid from every processed drive's derived/<id>/track.json (read through the storage port), built
+    on first use and extended with new drives at most every DRIVEN_RELIST_S. A failed listing is retried next call."""
+    now = _now_ms()
+    with st.lock:
+        if st.grid_checked_ms and now - st.grid_checked_ms < DRIVEN_RELIST_S * 1000:
+            return st.grid
+        try:
+            keys = [k for k in ports.storage.list("derived/") if k.endswith("/track.json")]
+        except Exception as e:  # noqa: BLE001
+            st.grid_error = f"listing derived/ failed: {type(e).__name__}"
+            return st.grid
+        for k in sorted(set(keys) - st.grid_keys):
+            tr = _read_json_opt(ports.storage, k)
+            if isinstance(tr, dict) and isinstance(tr.get("fixes"), list):
+                st.grid.add_fixes(tr["fixes"])
+                st.grid_keys.add(k)
+        st.grid_error = None
+        st.grid_checked_ms = now
+        return st.grid
+
+
+def _cell(lat: float, lon: float) -> tuple[int, int]:
+    import math
+
+    k = 111_320.0 / ROUTE_CACHE_ROUND_M
+    return round(lat * k), round(lon * k * math.cos(math.radians(lat)))
+
+
+def _rate_key(headers: dict) -> str:
+    tok = A.bearer(headers)
+    if tok and _token_user(headers):
+        import hashlib
+
+        return "token:" + hashlib.sha256(tok.encode()).hexdigest()[:16]
+    ip = {k.lower(): v for k, v in headers.items()}.get(CLIENT_IP_HEADER) or "unknown"
+    return "ip:" + str(ip)
+
+
+def _rate_limited(st: _NavState, key: str) -> int | None:
+    """Count one call for `key`; seconds until a slot frees up when it is over ROUTE_CALLS_PER_HOUR, else None."""
+    now = _now_ms()
+    with st.lock:
+        q = [t for t in st.calls.get(key, []) if now - t < 3_600_000]
+        if len(q) >= ROUTE_CALLS_PER_HOUR:
+            st.calls[key] = q
+            return max(1, int((q[0] + 3_600_000 - now) / 1000) + 1)
+        q.append(now)
+        st.calls[key] = q
+        return None
 
 
 def _point(req: dict, name: str) -> tuple[float, float]:
@@ -575,7 +659,8 @@ def _point(req: dict, name: str) -> tuple[float, float]:
 
 
 def plan_route(ports, headers, body, **_):
-    """Up to 3 car routes from `from` to `to`, each scored by REAL pack breakers and SIMULATED road quality."""
+    """Up to 3 car routes from `from` to `to`, each scored by the published pack's breakers (on the part of the route
+    recorded drives cover) and SIMULATED road quality."""
     _require_read(headers)  # each call can cost an Amazon Location request: logged-in users only
     from sba.adapters.aws.location_routes import RouteProviderError
     from sba.core import navigate as NV
@@ -589,31 +674,58 @@ def plan_route(ports, headers, body, **_):
         raise ApiError(400, "too_close", "start and destination are less than 50 m apart")
     if d > MAX_ROUTE_KM * 1000.0:
         raise ApiError(400, "too_far", f"start and destination are more than {MAX_ROUTE_KM:g} km apart")
+    st = _nav_state(ports)
+    wait_s = _rate_limited(st, _rate_key(headers))
+    if wait_s is not None:
+        return _json(429, {"error": {"code": "rate_limited", "retry_after_s": wait_s,
+                                     "message": f"more than {ROUTE_CALLS_PER_HOUR} route requests in an hour; "
+                                                f"try again in {wait_s} s"}},
+                     {"retry-after": str(wait_s)})
     provider = getattr(ports, "routes", None)
     if provider is None:
         try:
             provider = ports.routes = config.make_routes(config.env("SBA_ROUTES", "local"), ports.storage)
         except Exception as e:  # noqa: BLE001  (bad SBA_ROUTES, profile guard, boto3 without geo-routes): 503, not 500
             raise ApiError(503, "routes_not_configured", f"{type(e).__name__}: {e}") from None
-    try:
-        raw = provider.routes(a, b, 2)
-    except RouteProviderError as e:
-        raise ApiError(502, "routes_unavailable", str(e)) from None
+    key = (provider.source, *_cell(*a), *_cell(*b))
+    now = _now_ms()
+    with st.lock:
+        hit = st.cache.get(key)
+        raw = hit[1] if hit and hit[0] > now else None
+    cached = raw is not None
+    if raw is None:
+        try:
+            raw = provider.routes(a, b, 2)
+        except RouteProviderError as e:
+            raise ApiError(502, "routes_unavailable", str(e)) from None
+        if raw:
+            with st.lock:
+                for k in [k for k, v in st.cache.items() if v[0] <= now]:
+                    del st.cache[k]
+                while len(st.cache) >= ROUTE_CACHE_MAX:
+                    del st.cache[min(st.cache, key=lambda k: st.cache[k][0])]
+                st.cache[key] = (now + ROUTE_CACHE_TTL_S * 1000, raw)
     if not raw:
         raise ApiError(404, "no_route", "no car route found between these points")
     region = ports.params["pack"]["region"]
     pack = _read_json_opt(ports.storage, f"pub/packs/{region}/latest.json") or {}
     hazards = pack.get("hazards") if isinstance(pack.get("hazards"), list) else []
-    routes = NV.score_routes(raw, hazards, RQ.quality, poor_below=RQ.POOR_BELOW)
+    grid = _driven_grid(ports, st)
+    routes = NV.score_routes(raw, hazards, RQ.quality, poor_below=RQ.POOR_BELOW, is_driven=grid.is_driven)
+    prov = pack.get("provenance") if pack else None
     return _json(200, {
         "from": {"lat": a[0], "lon": a[1]}, "to": {"lat": b[0], "lon": b[1]},
         "quality_source": "SIMULATED",
         "routes_source": provider.source,
-        "breakers_source": {"pack_version": pack.get("version"), "provenance": pack.get("provenance"),
+        "routes_cached": cached,
+        "breakers_source": {"pack_version": pack.get("version"), "provenance": prov,
+                            "simulated": prov == "SIMULATED",
                             "n_breakers_in_pack": sum(1 for h in hazards if h.get("t") == "breaker")},
+        "coverage": {"n_drives": grid.n_tracks, "driven_near_m": NV.DRIVEN_NEAR_M,
+                     "mapped_min_frac": NV.MAPPED_MIN_FRAC, "error": st.grid_error},
         "scoring": {"formula": NV.FORMULA, "w_breaker_min": NV.W_BREAKER_MIN, "w_poor_km_min": NV.W_POOR_KM_MIN,
                     "poor_below": RQ.POOR_BELOW, "sample_m": NV.SAMPLE_M, "breaker_near_m": NV.BREAKER_NEAR_M,
-                    "heading_tol_deg": NV.HEADING_TOL_DEG},
+                    "heading_tol_deg": NV.HEADING_TOL_DEG, "mapped_min_frac": NV.MAPPED_MIN_FRAC},
         "routes": routes,
     })
 

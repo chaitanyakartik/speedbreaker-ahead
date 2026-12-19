@@ -2,12 +2,14 @@
 
 Amazon Location is billed per request and needs AWS, so the local stack makes its own routes:
 - **recorded-drive** (only when a Storage is given and a processed drive's `derived/<id>/track.json` passes within
-  `SNAP_M` of both points, origin first): the drive's own GPS path between the two points, joined to them by straight
-  connectors; duration = that drive's own elapsed time on the slice (connectors at `SIM_SPEED_KMH`). Real geometry, but
-  it is one past drive, not a route planner's answer.
+  `SNAP_M` of both points, origin first): the drive's own GPS path (its accepted fixes only) between the two points,
+  joined to them by straight connectors. Real geometry, but it is one past drive, not a route planner's answer.
 - **SIMULATED** alternatives: a smooth arc from origin to destination, bowed sideways by a fixed fraction of the
-  straight-line distance (left, right, nearly straight), with a gentle wiggle so it does not look ruled. Duration =
-  length / a fixed SIMULATED speed per alternative. These lines ignore the street grid.
+  straight-line distance (left, right, nearly straight), with a gentle wiggle so it does not look ruled. These lines
+  ignore the street grid.
+Every route, recorded or synthetic, gets duration = its length / the one SIMULATED speed `SIM_SPEED_KMH`, so the
+offline fake never favours a route for the way it was made (the recorded drive's own elapsed time is not used: it
+holds stops and traffic the synthetic arcs could not have).
 The provider's `source` is "SIMULATED": the page tags the routes as simulated whenever this adapter answers.
 """
 from __future__ import annotations
@@ -16,10 +18,11 @@ import json
 import math
 
 from sba.core.ahead import enu_offset_m
+from sba.core.navigate import fix_accepted
 
-# (bow as a fraction of the straight-line distance, SIMULATED speed km/h): what each synthetic alternative looks like.
-SYNTH = ((0.04, 18.0), (0.20, 22.0), (-0.16, 19.0))
-SIM_SPEED_KMH = 18.0
+# bow as a fraction of the straight-line distance: what each synthetic alternative looks like.
+SYNTH = (0.04, 0.20, -0.16)
+SIM_SPEED_KMH = 18.0  # SIMULATED: one assumed city speed for every route this fake answers
 SNAP_M = 300.0
 STEP_M = 25.0
 
@@ -75,7 +78,7 @@ class LocalRoutes:
                 try:
                     tr = json.loads(self.storage.get_bytes(k))
                     fx = [(float(f[0]), float(f[1]), float(f[2])) for f in tr.get("fixes") or []
-                          if len(f) > 2 and f[0] is not None and f[1] is not None and f[2] is not None]
+                          if fix_accepted(f) and f[0] is not None]
                 except Exception:  # noqa: BLE001
                     fx = []
                 self._tracks[k] = fx
@@ -101,10 +104,10 @@ class LocalRoutes:
                 best = (cost, drive_id, fx, i, j, do[i], dd[j])
         if best is None:
             return None
-        _, drive_id, fx, i, j, d0, d1 = best
+        _, drive_id, fx, i, j, _, _ = best
         line = [[origin[1], origin[0]]] + [[f[2], f[1]] for f in fx[i:j + 1]] + [[dest[1], dest[0]]]
-        dur = (fx[j][0] - fx[i][0]) / 1000.0 + (d0 + d1) / (SIM_SPEED_KMH / 3.6)
-        return {"polyline": line, "distance_m": path_m(line), "duration_s": dur, "via": "a recorded drive",
+        dist = path_m(line)
+        return {"polyline": line, "distance_m": dist, "duration_s": dist / (SIM_SPEED_KMH / 3.6), "via": "a recorded drive",
                 "geometry": "recorded-drive", "drive_id": drive_id}
 
     def routes(self, origin: tuple[float, float], dest: tuple[float, float], max_alternatives: int = 2) -> list[dict]:
@@ -112,9 +115,9 @@ class LocalRoutes:
         rec = self._recorded(origin, dest)
         if rec:
             out.append(rec)
-        for bow, kmh in SYNTH[1:] if rec else SYNTH:
+        for bow in SYNTH[1:] if rec else SYNTH:
             line = arc(origin, dest, bow)
             dist = path_m(line)
-            out.append({"polyline": line, "distance_m": dist, "duration_s": dist / (kmh / 3.6), "via": None,
+            out.append({"polyline": line, "distance_m": dist, "duration_s": dist / (SIM_SPEED_KMH / 3.6), "via": None,
                         "geometry": "SIMULATED"})
         return out[:1 + max_alternatives]

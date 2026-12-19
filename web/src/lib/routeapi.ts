@@ -1,6 +1,8 @@
 // Navigate: POST /v1/route (docs/CONTRACTS.md §15) and the pure helpers the /navigate page draws with.
 // Road quality in every reply is SIMULATED (`quality_source`); on the laptop the routes themselves are too
-// (`routes_source: "SIMULATED"`). Breakers come from the published pack (real drives).
+// (`routes_source: "SIMULATED"`). Breakers come from the published pack: real drives, or SIMULATED ones when the pack's
+// `breakers_source.provenance` says so. They exist only where drives went: `mapped_frac` is the share of a route that
+// recorded drives cover, and a route under half driven has no breaker ranking (`breakers.scored` false).
 import { authHeader, authUrl, handleAuthStatus } from './auth';
 import { AuthRequiredError } from './drivesapi';
 
@@ -16,11 +18,16 @@ export interface ScoredRoute {
   drive_id?: string | null;
   distance_km: number;
   duration_min: number;
-  breakers: { count: number; positions: RouteBreaker[] };
+  /** Share (0..1) of the route within 30 m of a recorded drive track: breakers are only known on that part. */
+  mapped_frac: number;
+  /** `scored` false: under half driven, so the route is ranked on time + SIMULATED quality only. */
+  breakers: { count: number; positions: RouteBreaker[]; scored: boolean };
   quality_mean: number;
   poor_km: number;
   poor_stretches: [number, number][][];
+  base_score: number;
   score: number;
+  ranked_by: 'time+quality+breakers' | 'time+quality' | string;
   polyline: [number, number][];
   recommended: boolean;
 }
@@ -30,12 +37,14 @@ export interface RoutePlan {
   to: LatLon;
   quality_source: 'SIMULATED' | string;
   routes_source: 'amazon-location' | 'SIMULATED' | string;
-  breakers_source: { pack_version: string | null; provenance: string | null; n_breakers_in_pack: number };
-  scoring: { formula: string; w_breaker_min: number; w_poor_km_min: number; poor_below: number };
+  routes_cached?: boolean;
+  breakers_source: { pack_version: string | null; provenance: string | null; simulated?: boolean; n_breakers_in_pack: number };
+  coverage?: { n_drives: number; driven_near_m: number; mapped_min_frac: number; error: string | null };
+  scoring: { formula: string; w_breaker_min: number; w_poor_km_min: number; poor_below: number; mapped_min_frac?: number };
   routes: ScoredRoute[];
 }
 
-export class RouteError extends Error { constructor(public status: number, msg: string) { super(msg); this.name = 'RouteError'; } }
+export class RouteError extends Error { constructor(public status: number, msg: string, public code?: string) { super(msg); this.name = 'RouteError'; } }
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 const defaultFetch: Fetch = (u, i) => fetch(u, i);
@@ -59,8 +68,8 @@ export async function planRoute(from: LatLon, to: LatLon, f: Fetch = defaultFetc
   let body: unknown = null;
   try { body = await r.json(); } catch { body = null; }
   if (!r.ok) {
-    const e = (body as { error?: { message?: string } } | null)?.error;
-    throw new RouteError(r.status, e?.message ?? `HTTP ${r.status}`);
+    const e = (body as { error?: { code?: string; message?: string } } | null)?.error;
+    throw new RouteError(r.status, e?.message ?? `HTTP ${r.status}`, e?.code);
   }
   const p = body as Partial<RoutePlan> | null;
   if (!p || !Array.isArray(p.routes)) throw new RouteError(r.status, 'the server answered without routes');
@@ -86,9 +95,27 @@ export function fmtMin(min: number): string {
 }
 export function breakerWord(n: number): string { return n === 1 ? '1 speed breaker' : `${n} speed breakers`; }
 
+/** A route counts as driven (its breaker count is ranked) when the server scored its breakers. */
+export function isDriven(r: ScoredRoute): boolean { return r.breakers.scored !== false; }
+
+/** Whole percent driven, never rounded up to 100 or down to 0 when it is not exactly that. */
+export function drivenPct(r: ScoredRoute): number {
+  const f = r.mapped_frac ?? 1;
+  const p = Math.round(f * 100);
+  return f > 0 && p === 0 ? 1 : f < 1 && p === 100 ? 99 : p;
+}
+
+/** "Speed breakers: 3 (68% of this road driven)", "Speed breakers: 3" when fully driven, or "Not driven yet: no breaker data". */
+export function breakerText(r: ScoredRoute): string {
+  const pct = drivenPct(r);
+  if (pct === 0) return 'Not driven yet: no breaker data';
+  return `Speed breakers: ${r.breakers.count}${pct < 100 ? ` (${pct}% of this road driven)` : ''}`;
+}
+
 /** "Route A · 12.3 km · 28 min · 3 speed breakers · road quality 7.8/10" (quality is SIMULATED; the card tags it). */
 export function routeLine(r: ScoredRoute): string {
-  return `${r.label} · ${fmtKm(r.distance_km)} km · ${fmtMin(r.duration_min)} · ${breakerWord(r.breakers.count)} · road quality ${r.quality_mean.toFixed(1)}/10`;
+  const brk = drivenPct(r) === 0 ? 'not driven yet' : breakerWord(r.breakers.count);
+  return `${r.label} · ${fmtKm(r.distance_km)} km · ${fmtMin(r.duration_min)} · ${brk} · road quality ${r.quality_mean.toFixed(1)}/10`;
 }
 
 /** Quality in words for a 0-10 SIMULATED score. */
@@ -99,25 +126,34 @@ export function qualityWord(q: number): string {
   return 'Poor';
 }
 
-/** Why the recommended route wins, in one line, against the fastest one. */
+/** Why the recommended route wins, in one line, against the fastest one. A breaker claim is made only between routes
+ *  whose breakers were scored (at least half driven): an undriven road is never said to have fewer breakers. */
 export function whyLine(routes: ScoredRoute[]): string | null {
   const best = routes.find((r) => r.recommended);
   if (!best || routes.length < 2) return null;
   const fastest = [...routes].sort((a, b) => a.duration_min - b.duration_min)[0];
+  const noData = 'not driven yet, so it has no speed-breaker data';
   if (fastest.id === best.id) {
-    const others = routes.filter((r) => r.id !== best.id);
-    const fewer = others.every((o) => o.breakers.count >= best.breakers.count);
-    return fewer ? `${best.label} is the fastest and has the fewest speed breakers.` : `${best.label} is the fastest overall.`;
+    if (!isDriven(best)) return `${best.label} is the fastest; it is ${noData} (picked on time and simulated road quality).`;
+    const driven = routes.filter((r) => r.id !== best.id && isDriven(r));
+    const fewer = driven.length > 0 && driven.every((o) => o.breakers.count >= best.breakers.count);
+    const scope = driven.length === routes.length - 1 ? '' : ' of the driven roads';
+    return fewer ? `${best.label} is the fastest and has the fewest speed breakers${scope}.` : `${best.label} is the fastest overall.`;
   }
   const dt = Math.round(best.duration_min - fastest.duration_min);
+  const more = dt > 0 ? `, for ${dt} min more` : '';
+  if (isDriven(best) && !isDriven(fastest)) {
+    return `${best.label}: a driven road with ${breakerWord(best.breakers.count)} mapped; ${fastest.label} is faster but ${noData}${more ? ` (${best.label} takes ${dt} min more)` : ''}.`;
+  }
   const db = fastest.breakers.count - best.breakers.count;
   const dq = best.quality_mean - fastest.quality_mean;
   const parts: string[] = [];
-  if (db > 0) parts.push(`${db} fewer speed breaker${db === 1 ? '' : 's'}`);
+  if (db > 0 && isDriven(best) && isDriven(fastest)) parts.push(`${db} fewer speed breaker${db === 1 ? '' : 's'}`);
   if (dq >= 0.3) parts.push('smoother road');
   if (best.poor_km + 0.05 < fastest.poor_km) parts.push(`${fmtKm(fastest.poor_km - best.poor_km)} km less poor road`);
   const gain = parts.length ? parts.join(', ') : 'a better overall score';
-  return `${best.label}: ${gain} than ${fastest.label}${dt > 0 ? `, for ${dt} min more` : ''}.`;
+  const tail = isDriven(best) ? '' : ` It is ${noData}.`;
+  return `${best.label}: ${gain} than ${fastest.label}${more}.${tail}`;
 }
 
 // ---------- map data ----------

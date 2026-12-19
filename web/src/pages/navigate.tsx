@@ -1,6 +1,8 @@
 // /navigate: pick a start and a destination (tap the map, or a preset place), "Find roads" asks POST /v1/route
-// (docs/CONTRACTS.md §15) for up to three car routes, and each is scored by the REAL speed breakers of the published
-// pack and a SIMULATED road-quality field. All routes are drawn (the selected one bold in the theme's accent, the others
+// (docs/CONTRACTS.md §15) for up to three car routes, and each is scored by the speed breakers of the published pack
+// (real drives, or SIMULATED when the pack says so; counted only on the part of a route recorded drives cover) and a
+// SIMULATED road-quality field. A road under half driven shows "Not driven yet" / its driven share and is never
+// recommended for its breaker count. All routes are drawn (the selected one bold in the theme's accent, the others
 // muted), the selected route's breakers as icons, and one card per route. Every quality number is tagged SIMULATED.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Marker, type GeoJSONSource, type Map as MlMap } from 'maplibre-gl';
@@ -11,7 +13,7 @@ import { HazardIcon } from '../components/icons';
 import { AuthRequiredError } from '../lib/drivesapi';
 import { boundsOf } from '../lib/marks';
 import {
-  PRESETS, selectedBreakersFC, breakerWord, fmtKm, fmtMin, otherBreakersFC, planRoute, poorFC, qualityWord, routesFC, whyLine,
+  PRESETS, RouteError, selectedBreakersFC, breakerText, drivenPct, isDriven, fmtKm, fmtMin, otherBreakersFC, planRoute, poorFC, qualityWord, routesFC, whyLine,
   type LatLon, type RoutePlan, type ScoredRoute,
 } from '../lib/routeapi';
 import { PageHead } from './ui';
@@ -27,7 +29,7 @@ const START_CENTER: [number, number] = [77.665, 12.958];
 /** Route colours per theme: the accent for the selected route, a muted line for the rest. */
 function routePaint(t: ThemeId) {
   const c = THEMES[t].map.colours;
-  if (t === 'vivid') return { accent: '#ffc72c', glow: '#ffc72c', muted: '#8e96d8', casing: '#0d1142', bad: c.pothole };
+  if (t === 'vivid') return { accent: '#ffc72c', glow: '#ffc72c', muted: '#c9cdfb', casing: '#0d1142', bad: c.pothole };
   if (t === 'sign') return { accent: '#0A5BB4', glow: '#ffffff', muted: '#7d838c', casing: '#ffffff', bad: '#D21F26' };
   return { accent: '#5fe3bf', glow: '#5fe3bf', muted: '#6b7480', casing: '#0a0b0d', bad: c.rough };
 }
@@ -44,7 +46,7 @@ function addNavLayers(map: MlMap, t: ThemeId) {
   add({ id: 'nav-route-glow', type: 'line', source: SRC_ROUTES, layout: line, filter: ['==', ['get', 'sel'], 1],
     paint: { 'line-color': p.glow, 'line-width': t === 'vivid' ? 24 : 14, 'line-blur': t === 'vivid' ? 12 : 8, 'line-opacity': t === 'sign' ? 0 : t === 'vivid' ? 0.45 : 0.3 } });
   add({ id: 'nav-route', type: 'line', source: SRC_ROUTES, layout: line,
-    paint: { 'line-color': ['case', sel, p.accent, p.muted], 'line-width': ['case', sel, wide, 3.5], 'line-opacity': ['case', sel, 1, 0.85] } });
+    paint: { 'line-color': ['case', sel, p.accent, p.muted], 'line-width': ['case', sel, wide, t === 'vivid' ? 4.5 : 3.5], 'line-opacity': ['case', sel, 1, t === 'vivid' ? 1 : 0.85] } });
   add({ id: 'nav-poor', type: 'line', source: SRC_POOR, layout: { 'line-cap': 'butt', 'line-join': 'round' },
     paint: { 'line-color': p.bad, 'line-width': wide - 1, 'line-dasharray': [1.2, 1] } });
   // breakers as map circles, not DOM icons: a route can cross 20+ of them, and at city zoom icons pile up
@@ -92,13 +94,14 @@ function QualityBar({ q }: { q: number }) {
   return <span class="nav-qbar" aria-hidden="true"><i style={{ width: `${Math.max(4, Math.min(100, q * 10))}%` }} data-q={qualityWord(q).toLowerCase()} /></span>;
 }
 
-function RouteCard({ r, sel, onPick, routesSim }: { r: ScoredRoute; sel: boolean; onPick: () => void; routesSim: boolean }) {
+function RouteCard({ r, sel, onPick, routesSim, brkSim }: { r: ScoredRoute; sel: boolean; onPick: () => void; routesSim: boolean; brkSim: boolean }) {
   const t = useTheme();
   const n = r.breakers.count;
+  const pct = drivenPct(r);
   return (
     <li>
       <button type="button" class={`nav-card${sel ? ' is-sel' : ''}${r.recommended ? ' is-rec' : ''}`} aria-pressed={sel} onClick={onPick}
-        data-testid="nav-card" data-route={r.id} data-breakers={n} data-recommended={r.recommended ? '1' : '0'}>
+        data-testid="nav-card" data-route={r.id} data-breakers={n} data-driven-pct={pct} data-recommended={r.recommended ? '1' : '0'}>
         <span class="nav-card__top">
           <b class="nav-card__name">{r.label}</b>
           {r.recommended && <span class="nav-badge">Best road</span>}
@@ -106,7 +109,11 @@ function RouteCard({ r, sel, onPick, routesSim }: { r: ScoredRoute; sel: boolean
         </span>
         <span class="nav-card__stats">
           <span><b>{fmtKm(r.distance_km)}</b> km</span>
-          <span class={`nav-brk${n === 0 ? ' is-zero' : ''}`}><HazardIcon kind="breaker" variant="filled" size={t === 'sign' ? 20 : 18} theme={t} /><b>{n}</b> {n === 1 ? 'speed breaker' : 'speed breakers'}</span>
+          <span class={`nav-brk${n === 0 ? ' is-zero' : ''}${pct === 0 ? ' is-nodata' : ''}`} data-testid="nav-brk" title={breakerText(r)}>
+            <HazardIcon kind="breaker" variant="filled" size={t === 'sign' ? 20 : 18} theme={t} />
+            {pct === 0 ? <span>Not driven yet: no breaker data</span>
+              : <span>Speed breakers: <b>{n}</b>{pct < 100 ? ` (${pct}% of this road driven)` : ''}</span>}
+          </span>
         </span>
         <span class="nav-card__q">
           <span class="nav-card__qtxt">Road quality <b>{r.quality_mean.toFixed(1)}</b>/10 · {qualityWord(r.quality_mean)}{r.poor_km >= 0.05 ? ` · ${fmtKm(r.poor_km)} km poor` : ''}</span>
@@ -114,6 +121,8 @@ function RouteCard({ r, sel, onPick, routesSim }: { r: ScoredRoute; sel: boolean
         </span>
         <span class="nav-card__tags">
           <span class="nav-sim" data-testid="nav-sim-quality">Simulated road quality</span>
+          {brkSim && pct > 0 && <span class="nav-sim" data-testid="nav-sim-breakers">Simulated speed breakers</span>}
+          {!isDriven(r) && pct > 0 && <span class="nav-sim nav-sim--soft" data-testid="nav-few-driven">Too little driven to rank by breakers</span>}
           {routesSim && r.geometry === 'recorded-drive' && <span class="nav-sim nav-sim--soft">Path of a recorded drive · simulated route</span>}
           {routesSim && r.geometry !== 'recorded-drive' && <span class="nav-sim nav-sim--soft">Simulated route (offline)</span>}
           {r.via && r.geometry !== 'recorded-drive' && <span class="nav-via">via {r.via}</span>}
@@ -211,6 +220,7 @@ export function NavigatePage() {
     } catch (e) {
       if (e instanceof AuthRequiredError) return;
       const m = (e as Error)?.message || String(e);
+      if (e instanceof RouteError && e.code === 'rate_limited') { setErr(`Too many route searches for now: ${m}.`); return; }
       setErr(e instanceof TypeError || /failed to fetch|networkerror|abort/i.test(m)
         ? 'Offline or the server is unreachable. Try again when you have signal.' : `Could not find roads (${m}).`);
     } finally { setBusy(false); }
@@ -221,11 +231,15 @@ export function NavigatePage() {
   const sel = plan?.routes.find((r) => r.id === selected) ?? null;
   const why = plan ? whyLine(plan.routes) : null;
   const routesSim = plan?.routes_source === 'SIMULATED';
+  const prov = plan?.breakers_source.provenance ?? null;
+  const brkSim = prov === 'SIMULATED';
+  const nDrives = plan?.coverage?.n_drives;
 
   return (
     <main class="app nav" data-testid="navigate">
       <PageHead back="/" title="Navigate"
-        sub={<><span>Pick the road with the fewest speed breakers</span><span class="nav-sim" title="Road quality on this page is simulated">Simulated road quality</span></>} />
+        sub={<><span>Pick the road with the fewest speed breakers</span><span class="nav-sim" title="Road quality on this page is simulated">Simulated road quality</span>
+          {brkSim && <span class="nav-sim" title="The published pack was built from simulated drives">Simulated speed breakers</span>}</>} />
 
       <div class="nav-slots" role="group" aria-label="Start and destination">
         {(['from', 'to'] as const).map((s) => {
@@ -268,17 +282,21 @@ export function NavigatePage() {
         <section data-testid="nav-results">
           {why && <p class="nav-why" data-testid="nav-why">{why}</p>}
           <ul class="nav-cards">
-            {plan.routes.map((r) => <RouteCard key={r.id} r={r} sel={r.id === selected} routesSim={routesSim} onPick={() => setSelected(r.id)} />)}
+            {plan.routes.map((r) => <RouteCard key={r.id} r={r} sel={r.id === selected} routesSim={routesSim} brkSim={brkSim} onPick={() => setSelected(r.id)} />)}
           </ul>
           <div class="nav-legend" aria-label="Map key">
             <span><i class="nav-key nav-key--sel" />Selected route</span>
             <span><i class="nav-key nav-key--other" />Other routes</span>
             <span><i class="nav-key nav-key--poor" />Poor road (simulated)</span>
-            <span><i class="nav-key nav-key--brk" />Speed breaker (mapped)</span>
+            <span><i class="nav-key nav-key--brk" />Speed breaker ({brkSim ? 'simulated' : 'mapped'})</span>
           </div>
           <p class="app-note nav-foot" data-testid="nav-foot">
-            Speed breakers: {plan.breakers_source.n_breakers_in_pack} mapped from real drives
-            {plan.breakers_source.pack_version ? ` (pack ${plan.breakers_source.pack_version})` : ''}, counted within 20 m of a route in its direction of travel.
+            {prov == null ? 'Speed breakers: no map pack is published yet.'
+              : brkSim ? <>Speed breakers: <b>{plan.breakers_source.n_breakers_in_pack} SIMULATED</b> (the published pack was built from simulated drives)</>
+              : `Speed breakers: ${plan.breakers_source.n_breakers_in_pack} mapped from recorded drives`}
+            {plan.breakers_source.pack_version ? ` (pack ${plan.breakers_source.pack_version})` : ''}, counted within 20 m of a route in its direction of travel,
+            {' '}only on the part of a route within 30 m of a recorded drive{nDrives != null ? ` (${nDrives} drive${nDrives === 1 ? '' : 's'} so far)` : ''}.
+            {' '}A road less than half driven has no breaker ranking: it is compared on time and simulated road quality only.
             {' '}<b>Road quality is SIMULATED</b> (a synthetic field, not measured yet).
             {' '}{routesSim ? <><b>Routes are SIMULATED</b> on this server (offline: no Amazon Location).</> : 'Routes: Amazon Location Service.'}
             {' '}Best road = lowest {plan.scoring.formula}.

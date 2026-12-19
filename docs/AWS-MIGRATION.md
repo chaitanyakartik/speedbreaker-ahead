@@ -223,8 +223,11 @@ deploy to fail. The pipeline steps share one role built with CDK grants.
 - **Location** (Tier 2 only): the phone never calls Location per GPS fix. SnapToRoads runs once per drive (a 20-minute drive at 1 Hz is
   about 1,200 fixes = 6 calls of ≤ 200). The map is loaded by people looking at the Map page. Per-request prices were
   not fetched (UNVERIFIED): read them before Tier 2 uses Location and record them in `docs/evidence/`.
-  Navigate (`POST /v1/route`): one CalculateRoutes request per "Find roads" tap, login-gated, under the same stage
-  throttle; nothing calls it in the background. Its per-request price is likewise not fetched (UNVERIFIED).
+  Navigate (`POST /v1/route`): at most one CalculateRoutes request per "Find roads" tap, login-gated, under the same
+  stage throttle; nothing calls it in the background. Cost cap in the api Lambda (CONTRACTS §15; design limits, in
+  memory per warm instance): answers cached 10 min per from/to rounded to ~50 m, and 60 calls per hour per login token
+  (per client IP when the passcode is used) → `429 rate_limited`. Worst case is therefore 60 billed calls per hour per
+  token per warm instance. Its per-request price is likewise not fetched (UNVERIFIED).
 - **Polly:** 53 English clips × about 45 characters ≈ 2.4k characters per render (126 clips ≈ 5.7k in Tier 2); rendered
   only by `make clips-polly`.
 - **CloudFront:** default domain (no certificate, no Route 53).

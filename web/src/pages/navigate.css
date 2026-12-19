@@ -55,6 +55,8 @@
 .nav-card__stats b { color: var(--sba-text); font-size: 17px; font-variant-numeric: tabular-nums; }
 .nav-brk { display: inline-flex; align-items: center; gap: 6px; }
 .nav-brk:not(.is-zero) b { color: var(--sba-breaker); }
+.nav-brk.is-nodata { font-style: italic; }
+.nav-brk.is-nodata svg { opacity: .45; filter: grayscale(1); }
 .nav-card__q { display: grid; gap: 6px; }
 .nav-card__qtxt { font-size: 14px; color: var(--sba-text-2); }
 .nav-card__qtxt b { color: var(--sba-text); font-size: 16px; }
