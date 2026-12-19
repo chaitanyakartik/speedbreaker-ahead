@@ -12,6 +12,7 @@ import { Login } from './pages/login';
 import { Settings } from './pages/settings';
 import { LivePage } from './pages/live';
 import { DriveDetailPage } from './pages/drivedetail';
+import { NavigatePage } from './pages/navigate';
 import { ThemeGallery } from './components/Gallery';
 import { CrashOverlay } from './components/CrashOverlay';
 import { DebugPill } from './lib/debugpill';
@@ -36,6 +37,7 @@ const ROUTES: Record<string, () => preact.JSX.Element> = {
   '/map': MapPage,
   '/demo': Demo,
   '/label': Label,
+  '/navigate': NavigatePage, // pick the best road (docs/CONTRACTS.md §15)
 };
 /** Older tool pages keep the plain look and the debug pill; the themed stage pages own the whole screen. */
 const PILL_PAGES = new Set(['/check', '/debug', '/drives', '/label', '/demo', '/map']);

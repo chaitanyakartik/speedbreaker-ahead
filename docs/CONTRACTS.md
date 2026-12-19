@@ -126,7 +126,7 @@ labelled "placeholder voice".
 (R = 6371008.8 m), which is exact enough within 350 m.
 
 ## 8. API
-Exactly STACK-LOCAL §7, plus §14 (login, drives list/detail, `/v1/packs`). The local server also serves the public namespace as static files at `/packs/*` and
+Exactly STACK-LOCAL §7, plus §14 (login, drives list/detail, `/v1/packs`) and §15 (`POST /v1/route`). The local server also serves the public namespace as static files at `/packs/*` and
 `/voice/*` (**ADDED**), so Vite can proxy `/v1`, `/packs` and `/voice` to one place.
 
 ## 9. Committed test drives for `make prove` **ADDED**
@@ -283,3 +283,37 @@ auth, content type from the extension (`.m4a` = `audio/mp4`), `cache-control: no
 `manifest.json`; missing or a bad key (`..`) → 404. With no CloudFront on this account, the Amplify host rewrites
 `/packs/<*>` → `<api>/v1/packs/<*>` and `/voice/<*>` → `<api>/v1/voice/<*>`, ahead of the SPA rule
 (`infra/amplify-rules.json`, applied by `tools/amplify_deploy.sh`).
+
+## 15. Navigate: `POST /v1/route` **ADDED** (2026-12-19, owner: pick a source and a destination, show the best road by quality; simulated data is fine)
+Implemented in `sba/api/routes.py` (`plan_route`), `sba/core/navigate.py` (pure scoring), `sba/sim/road_quality.py`
+(SIMULATED quality field) and the RouteProvider port (`sba/ports.py`; adapters `sba/adapters/local/fake_routes.py`,
+`sba/adapters/aws/location_routes.py`, picked by `SBA_ROUTES` in `sba/config.py`). Page: `web/src/pages/navigate.tsx`.
+
+**Request.** `POST /v1/route` with `Authorization: Bearer <token>` (or the write passcode; same rule as `GET /v1/drives`:
+each call can cost an Amazon Location request) and body `{"from": {"lat", "lon"}, "to": {"lat", "lon"}}`.
+Errors: `401 auth_required`; `400 bad_json | bad_point | too_close` (< 50 m) `| too_far` (> 60 km straight line, a demo
+guard); `404 no_route`; `502 routes_unavailable` (Amazon Location failed); `503 routes_not_configured`.
+
+**Routes.** Up to 3 (1 + `MaxAlternatives=2`). `SBA_ROUTES=aws`: Amazon Location Routes v2 `CalculateRoutes` (Car,
+`LegGeometryFormat=Simple`, positions `[lon, lat]`; distance/duration from `Routes[].Summary`, else the legs'
+`VehicleLegDetails.Summary.Overview`; `via` from `MajorRoadLabels`). Unset/`local`: the SIMULATED local provider: a
+processed drive's own `track.json` path when it passes within 300 m of `from` and later within 300 m of `to` (duration =
+that drive's elapsed time on the slice), plus synthetic arcs bowed sideways (length / a fixed simulated speed).
+
+**Scoring (per route).**
+- `breakers`: REAL. Entries of the published pack (`pub/packs/<region>/latest.json`, §5, the file the app serves) with
+  `t == "breaker"`, within 20 m of the polyline and with `hd` within 45° of the route's bearing at the closest point;
+  each id once. No pack → 0. `positions` = `[{id, lat, lon, at_km, state, off_m}]` by `at_km`.
+- `quality_mean`, `poor_km`, `poor_stretches`: **SIMULATED** (`sba/sim/road_quality.py`): a deterministic synthetic
+  0-10 field (seeded value noise on 100/400/1600 m grids + four demo bad patches), sampled at the midpoint of every 50 m
+  step; `quality_mean` length-weighted; a step under 4.0 is poor.
+- `score = duration_min + 1.0 × breakers + 3.0 × poor_km` (minutes; lower is better; the weights are design choices,
+  not measurements). `recommended`: the lowest score (tie → shorter duration), exactly one.
+
+**Reply.** `200 {"from", "to", "quality_source": "SIMULATED", "routes_source": "amazon-location" | "SIMULATED",
+"breakers_source": {"pack_version", "provenance", "n_breakers_in_pack"}, "scoring": {"formula", "w_breaker_min",
+"w_poor_km_min", "poor_below", "sample_m", "breaker_near_m", "heading_tol_deg"}, "routes": [{"id": "A", "label":
+"Route A", "via", "geometry": "amazon-location" | "recorded-drive" | "SIMULATED", "drive_id", "distance_km",
+"duration_min", "breakers": {"count", "positions"}, "quality_mean", "poor_km", "poor_stretches": [[[lon, lat]]],
+"score", "polyline": [[lon, lat]] (≤ 2000 points, evenly decimated; scoring uses all), "recommended"}]}`.
+The page tags every quality value "Simulated road quality", and the routes too when `routes_source` is `SIMULATED`.

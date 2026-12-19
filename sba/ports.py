@@ -29,3 +29,12 @@ class Workflow(Protocol):
 
 class ConflictError(Exception):
     """HazardStore.update(expected_version=...) found a different version (or put(if_absent) found an item)."""
+
+
+class RouteProvider(Protocol):
+    """Car routes between two points (Navigate, docs/CONTRACTS.md §15). `source` is "amazon-location" or "SIMULATED".
+    `routes` returns up to 1 + max_alternatives dicts: {"polyline": [[lon, lat], ...], "distance_m": float,
+    "duration_s": float, "via": str | None, "geometry": "amazon-location" | "recorded-drive" | "SIMULATED"}."""
+    source: str
+
+    def routes(self, origin: tuple[float, float], dest: tuple[float, float], max_alternatives: int = 2) -> list[dict]: ...

@@ -271,6 +271,8 @@ HMAC-signed 30-day tokens); the drive reads need the token (or the passcode). Co
 ### 3.5 Pages
 - **Map** (`map.tsx`, Tier 1) reads `/v1/hazards`. MapLibre GL JS draws the base map (§5, map provider) and pins
   coloured by grade, with a popup per pin. **Hazard detail** (`hazard.tsx`) is Tier 2.
+- **Navigate** (`navigate.tsx`, 2026-12-19) posts `/v1/route` and draws the scored routes on the themed LiveMap; road
+  quality on it is SIMULATED (`sba/sim/road_quality.py`) and tagged so on every card.
 - **Replay** (`replay.tsx`, Tier 1b) reads only static files (`/replay/<drive>/…`), so it works at any hour off a static
   host. uPlot draws the trace.
 
@@ -363,9 +365,14 @@ class TTS(Protocol):                                        # Tier 2 (voice stat
     def synth(self, text: str, lang: str, voice: str) -> tuple[bytes, str]: ...   # (audio, mime)
 # local: macOS `say -v Rishi|Lekha` + afconvert -f mp4f -> .m4a, audio/mp4;   aws: Polly neural Kajal -> .mp3, audio/mpeg
 
-class Routes(Protocol):                                      # Tier 2, gated (SPEC F18)
-    def alternatives(self, origin: tuple, dest: tuple, n: int = 2) -> list[dict]: ...  # [{duration_s, distance_m, line}]
-# local: a recorded fixture JSON (labelled in the UI);   aws: Location CalculateRoutes with MaxAlternatives
+class RouteProvider(Protocol):                               # Navigate (built 2026-12-19; CONTRACTS §15), SBA_ROUTES
+    source: str                                              # "amazon-location" | "SIMULATED"
+    def routes(self, origin: tuple, dest: tuple, max_alternatives: int = 2) -> list[dict]: ...
+    # [{polyline: [[lon, lat]], distance_m, duration_s, via, geometry}]
+# local (SBA_ROUTES unset|local, sba/adapters/local/fake_routes.py): SIMULATED, deterministic, no network: the path of
+#        a recorded drive (derived/<id>/track.json) when one passes both points in order, plus synthetic arcs
+# aws (SBA_ROUTES=aws, sba/adapters/aws/location_routes.py): geo-routes CalculateRoutes, Car, MaxAlternatives=2,
+#        LegGeometryFormat=Simple
 ```
 
 **Heading is never the geofence's job** (Tier 3). Amazon Location's forecast takes no heading (VERIFIED), so the local adapter
@@ -451,7 +458,7 @@ Errors are `{"error": {"code": "…", "message": "…"}}`. 🔒 = needs `x-sba-p
 | `GET /v1/hazards?bbox=…&min_state=unconfirmed` | — | GeoJSON; properties `{id,class,grade,advised_speed_kmh,s,state,n_hit,n_clean,last_seen,heading_deg}`, s decayed to now (Tier 2: `p` and `min_p`) |
 | `GET /v1/hazards/{id}` | — | the SPEC §14.6 hazard + `"passes":[…]` (feeds the Tier 1 popup) |
 | `GET /v1/ahead?lat=&lon=&speed_kmh=&heading_deg=&horizon_s=30` | — | `{"source":"local"\|"location-service","items":[{"hazard_id","class","grade","advised_speed_kmh","p","distance_m","eta_s"}],"dropped_opposite":1}` (Tier 3) |
-| `GET /v1/routes/compare?from=&to=` | — | two route cards (Tier 2, gated) |
+| `POST /v1/route` 🔑 | `{"from":{"lat","lon"},"to":{"lat","lon"}}` | up to 3 car routes, each with `distance_km, duration_min, breakers{count,positions}, quality_mean, poor_km, score, polyline, recommended`; top-level `"quality_source":"SIMULATED"`, `routes_source` (CONTRACTS §15; replaces the planned `GET /v1/routes/compare`) |
 | `GET /v1/eval/latest` | — | the `EVAL#latest` item (a copy of `metrics.json` written by `make prove` / `make publish-static` through the HazardStore port) |
 | `POST /v1/admin/reset-demo` 🔒 (Tier 1b) | `{}` | `{"restored":"seed-v1"}`. **Local only.** On AWS, `make reset-demo` runs on the laptop with the owner's profile, so the `api` role needs no delete rights |
 
@@ -471,7 +478,7 @@ SBA_WORKFLOW=inproc        # inproc | stepfunctions | deferred
 # SBA_MATCHER=corridor     # corridor | location       (Tier 2)
 # SBA_GEOFENCE=none        # none | local | location   (Tier 3)
 # SBA_TTS=polly            # polly | say               (Tier 2 voice state machine; clips_polly.py uses the profile)
-# SBA_ROUTES=none          # none | fixture | location (Tier 2)
+# SBA_ROUTES=local         # local (SIMULATED, default) | aws (Amazon Location; the api Lambda sets it). POST /v1/route
 SBA_DATA_DIR=./.sba-data   # local storage root; public/ is served as static files
 SBA_SQLITE_PATH=./.sba-data/sba.db
 SBA_PORT_API=

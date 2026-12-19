@@ -51,7 +51,8 @@ class ApiError(Exception):
 def get_ports():
     """Ports for the current environment (rebuilt when SBA_DATA_DIR / SBA_SQLITE_PATH / adapters change)."""
     key = tuple(config.env(k) for k in ("SBA_DATA_DIR", "SBA_SQLITE_PATH", "SBA_STORAGE", "SBA_STORE",
-                                        "SBA_WORKFLOW", "SBA_WORKFLOW_SYNC", "SBA_PARAMS", "SBA_API_BASE"))
+                                        "SBA_WORKFLOW", "SBA_WORKFLOW_SYNC", "SBA_PARAMS", "SBA_API_BASE",
+                                        "SBA_ROUTES"))
     with _ports_lock:
         if key not in _ports_cache:
             _ports_cache[key] = config.make_ports()
@@ -556,6 +557,68 @@ ROUTES += [
     ("PUT", re.compile(r"^/v1/label/(?P<drive_id>[^/]+)/labels$"), label_put),
     ("PUT", re.compile(r"^/v1/label/(?P<drive_id>[^/]+)/sync$"), label_sync_put),
 ]
+
+
+# ---------------- Navigate: POST /v1/route (docs/CONTRACTS.md §15). Appended by the navigate work package. ------------
+MAX_ROUTE_KM = 60.0  # a guard for a city demo (straight-line distance), not a service limit
+
+
+def _point(req: dict, name: str) -> tuple[float, float]:
+    p = req.get(name)
+    try:
+        lat, lon = float(p["lat"]), float(p["lon"])
+    except (TypeError, KeyError, ValueError):
+        raise ApiError(400, "bad_point", f"{name} must be {{\"lat\": <number>, \"lon\": <number>}}") from None
+    if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):  # NaN fails these comparisons too
+        raise ApiError(400, "bad_point", f"{name} is out of range")
+    return lat, lon
+
+
+def plan_route(ports, headers, body, **_):
+    """Up to 3 car routes from `from` to `to`, each scored by REAL pack breakers and SIMULATED road quality."""
+    _require_read(headers)  # each call can cost an Amazon Location request: logged-in users only
+    from sba.adapters.aws.location_routes import RouteProviderError
+    from sba.core import navigate as NV
+    from sba.core.geo.direction import dist_m
+    from sba.sim import road_quality as RQ
+
+    req = _body_json(body)
+    a, b = _point(req, "from"), _point(req, "to")
+    d = dist_m(a[0], a[1], b[0], b[1])
+    if d < 50.0:
+        raise ApiError(400, "too_close", "start and destination are less than 50 m apart")
+    if d > MAX_ROUTE_KM * 1000.0:
+        raise ApiError(400, "too_far", f"start and destination are more than {MAX_ROUTE_KM:g} km apart")
+    provider = getattr(ports, "routes", None)
+    if provider is None:
+        try:
+            provider = ports.routes = config.make_routes(config.env("SBA_ROUTES", "local"), ports.storage)
+        except (ValueError, RuntimeError) as e:
+            raise ApiError(503, "routes_not_configured", str(e)) from None
+    try:
+        raw = provider.routes(a, b, 2)
+    except RouteProviderError as e:
+        raise ApiError(502, "routes_unavailable", str(e)) from None
+    if not raw:
+        raise ApiError(404, "no_route", "no car route found between these points")
+    region = ports.params["pack"]["region"]
+    pack = _read_json_opt(ports.storage, f"pub/packs/{region}/latest.json") or {}
+    hazards = pack.get("hazards") if isinstance(pack.get("hazards"), list) else []
+    routes = NV.score_routes(raw, hazards, RQ.quality, poor_below=RQ.POOR_BELOW)
+    return _json(200, {
+        "from": {"lat": a[0], "lon": a[1]}, "to": {"lat": b[0], "lon": b[1]},
+        "quality_source": "SIMULATED",
+        "routes_source": provider.source,
+        "breakers_source": {"pack_version": pack.get("version"), "provenance": pack.get("provenance"),
+                            "n_breakers_in_pack": sum(1 for h in hazards if h.get("t") == "breaker")},
+        "scoring": {"formula": NV.FORMULA, "w_breaker_min": NV.W_BREAKER_MIN, "w_poor_km_min": NV.W_POOR_KM_MIN,
+                    "poor_below": RQ.POOR_BELOW, "sample_m": NV.SAMPLE_M, "breaker_near_m": NV.BREAKER_NEAR_M,
+                    "heading_tol_deg": NV.HEADING_TOL_DEG},
+        "routes": routes,
+    })
+
+
+ROUTES += [("POST", re.compile(r"^/v1/route$"), plan_route)]
 
 
 def handle(method: str, path: str, query: dict | None = None, headers: dict | None = None, body: bytes = b"",

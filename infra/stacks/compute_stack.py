@@ -108,10 +108,15 @@ class ComputeStack(Stack):
         api_role.add_to_policy(iam.PolicyStatement(
             actions=["kms:Decrypt"], resources=["*"],
             conditions={"StringEquals": {"kms:ViaService": f"ssm.{self.region}.amazonaws.com"}}))
+        # POST /v1/route (Navigate, CONTRACTS §15): Amazon Location Routes v2. The resource mirrors the maps key's
+        # `geo-maps` provider ARN (maps_stack.py); UNVERIFIED until the first deploy (AWS-MIGRATION §4).
+        api_role.add_to_policy(iam.PolicyStatement(
+            actions=["geo-routes:CalculateRoutes"],
+            resources=[f"arn:aws:geo-routes:{self.region}::provider/default"]))
         api_fn = fn("Api", "sba.api.lambda_http.handler", 256, api_role,
                     {**base_env, "SBA_PIPELINE_ARN": self.state_machine.state_machine_arn,
                      "SBA_PASSCODE_PARAM": PASSCODE_PARAM, "SBA_LOGIN_PARAM": LOGIN_PARAM,
-                     "SBA_AUTH_SECRET_PARAM": AUTH_SECRET_PARAM}, 29)
+                     "SBA_AUTH_SECRET_PARAM": AUTH_SECRET_PARAM, "SBA_ROUTES": "aws"}, 29)
 
         self.http_api = apigw.HttpApi(self, "HttpApi", api_name="sba-api",
                                       default_integration=integ.HttpLambdaIntegration("ApiInt", api_fn))
