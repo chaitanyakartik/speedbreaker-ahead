@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
-  LIVE_PARAMS, LiveDetector, computeCalibration, gradeOf,
+  LIVE_PARAMS, LiveDetector, bandpass50, computeCalibration, gradeOf, hfFrac, offlineBand,
   type Calibration, type LiveContext, type LiveEvent,
 } from './live';
 import type { ImuSample } from './recorder';
@@ -107,6 +107,9 @@ describe('LIVE_PARAMS mirrors sba/params/default.json', () => {
   });
   it('filters, masks, classify, resample', () => {
     expect(P.bp_low_hz).toBe(J.filters.bp_low_hz);
+    expect(P.bp_high_hz).toBe(J.filters.bp_high_hz);
+    expect(P.bp_order).toBe(J.filters.bp_order);
+    expect(P.rate_hi_hz).toBe(J.resample.rate_hi_hz);
     expect(P.slow_kmh).toBe(J.masks.slow_kmh);
     expect(P.breaker_min_len_m).toBe(J.classify.breaker_min_len_m);
     expect(P.breaker_max_hf_frac).toBe(J.classify.breaker_max_hf_frac);
@@ -351,5 +354,30 @@ describe('gradeOf', () => {
   // so q = 4.8 exactly compares as < the boundary and returns grade 2 instead of 3. Remove `.fails` once fixed.
   it('4.8 stays grade 2 (1.6 * 3.0 = 4.800000000000001), the same as sba/core/severity/table.py grade_of', () => {
     expect(gradeOf(4.8)).toBe(2);
+  });
+});
+
+// ---------------------------------------------------------------- offline-way band-pass (hf_frac)
+describe('bandpass50 matches scipy sosfiltfilt(butter(4, [0.5, 20], band, fs=50), padlen=27)', () => {
+  it('on a fixed signal (fixture computed with scipy)', () => {
+    const n = 120;
+    const x = Array.from({ length: n }, (_, i) => Math.sin(2 * Math.PI * 1.3 * i / 50) + 0.5 * Math.sin(2 * Math.PI * 12 * i / 50)
+      + 0.3 * Math.cos(2 * Math.PI * 23 * i / 50) + 0.01 * i);
+    const y = bandpass50(x);
+    const want: [number, number][] = [[0, 0.0041642842], [1, 0.1940455086], [30, -0.5768331532], [59, 0.3110603868],
+      [60, 0.0400725915], [90, 0.8803488742], [118, 0.0202391588], [119, -0.5617744926]];
+    for (const [i, v] of want) expect(y[i]).toBeCloseTo(v, 6);
+  });
+  it('offlineBand keeps a 3 Hz hump and removes 25 Hz chatter from hf_frac', () => {
+    const pts: { t: number; r: number }[] = [];
+    for (let t = 0; t < 4000; t += 1000 / 60) {
+      const hump = t > 1500 && t < 1833 ? 3 * Math.sin((Math.PI * (t - 1500)) / 333) : 0;
+      pts.push({ t, r: hump + 0.8 * Math.sin(2 * Math.PI * 25 * t / 1000) });
+    }
+    const raw = pts.filter((q) => q.t >= 1000 && q.t <= 2500).map((q) => q.r);
+    const hfRaw = hfFrac(raw, 60, 8)!;
+    const hfBand = hfFrac(offlineBand(pts, 1000, 2500), 50, 8)!;
+    expect(hfRaw).toBeGreaterThan(0.2);
+    expect(hfBand).toBeLessThan(0.1);
   });
 });

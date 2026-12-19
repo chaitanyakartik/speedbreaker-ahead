@@ -2,8 +2,11 @@
 // Pure: no DOM, no globals. The browser wiring is in livesession.ts.
 //
 // It mirrors the offline detector (sba/core/detect, SPEC §8.6-8.7) closely enough to be a useful live readout, but it
-// is NOT the detector of record: it is causal (one-pole high-pass instead of zero-phase band-pass) and it decides
-// in real time. The offline `make process` result stays the truth; live events are logged in the drive for comparison.
+// is NOT the detector of record: its TRIGGER is causal (one-pole high-pass instead of zero-phase band-pass) and it
+// decides in real time. The offline `make process` result stays the truth; live events are logged in the drive.
+// hf_frac, though, is computed the offline way once an event closes (offlineBand: the buffered raw signal resampled to
+// 50 Hz and zero-phase band-passed 0.5-20 Hz): on the causal signal it read 0.15-0.43 on main-road breakers that
+// offline reads 0.02-0.23, because the causal chain keeps everything above 20 Hz (results/live-fix-2026-12-19).
 //
 // Calibration: 10-20 s on a road the passenger says is flat. It measures
 //   - g_hat: the gravity direction in phone axes (so "vertical" is right for this mount), and
@@ -24,6 +27,9 @@ export const LIVE_PARAMS = {
   front_wb_mult: 0.6,
   hf_hz: 8.0,
   bp_low_hz: 0.5,
+  bp_high_hz: 20.0,
+  bp_order: 4,
+  rate_hi_hz: 50,
   slow_kmh: 8.0,
   breaker_min_len_m: 1.0,
   breaker_max_hf_frac: 0.35,
@@ -97,6 +103,76 @@ export function hfFrac(x: number[], fs: number, fHz: number): number | null {
     if ((k * fs) / n > fHz) hi += p;
   }
   return tot > 0 ? hi / tot : null;
+}
+
+// The offline band-pass (sba/core/detect/filters.py) for the 50 Hz grid, as second-order sections. Generated with
+//   scipy.signal.butter(4, [0.5, 20], btype='band', fs=50, output='sos')   and   scipy.signal.sosfilt_zi(sos)
+// i.e. bp_order, [bp_low_hz, bp_high_hz], rate_hi_hz from default.json (live.test.ts checks the params and a scipy
+// fixture). Each row: b0 b1 b2 a0 a1 a2.
+const BP50_SOS: number[][] = [
+  [0.396501183627885, 0.79300236725577, 0.396501183627885, 1, 1.0365360491847486, 0.29108955021732275],
+  [1, 2, 1, 1, 1.322951125070132, 0.6372872055470262],
+  [1, -2, 1, 1, -1.8849725261833619, 0.8888333411968441],
+  [1, -2, 1, 1, -1.9498610295639833, 0.9537386591370829],
+];
+const BP50_ZI: number[][] = [
+  [0.28488191119585243, 0.19815768502995595], [0.2393307379461813, 0.09462394922930384],
+  [-0.9207138327699186, 0.9207138327699186], [0, 0],
+];
+
+function sosfilt(x: number[], x0: number): number[] {
+  // direct form II transposed per section, initial state zi x x0 (scipy sosfilt with zi = sosfilt_zi * x[0])
+  let y = x.slice();
+  BP50_SOS.forEach((c, k) => {
+    let z1 = BP50_ZI[k][0] * x0, z2 = BP50_ZI[k][1] * x0;
+    const out = new Array<number>(y.length);
+    for (let i = 0; i < y.length; i++) {
+      const xi = y[i];
+      const yi = c[0] * xi + z1;
+      z1 = c[1] * xi - c[4] * yi + z2;
+      z2 = c[2] * xi - c[5] * yi;
+      out[i] = yi;
+    }
+    y = out;
+  });
+  return y;
+}
+
+/** scipy.signal.sosfiltfilt(BP50_SOS, x, padlen) (odd extension, steady-state initial conditions). */
+export function bandpass50(x: number[], padlen = 27): number[] {
+  const n = x.length;
+  const pl = Math.min(padlen, n - 1);
+  if (n < 2) return x.map(() => 0);
+  const ext: number[] = [];
+  for (let i = pl; i >= 1; i--) ext.push(2 * x[0] - x[i]);
+  for (const v of x) ext.push(v);
+  for (let i = n - 2; i >= n - 1 - pl; i--) ext.push(2 * x[n - 1] - x[i]);
+  let y = sosfilt(ext, ext[0]);
+  y.reverse();
+  y = sosfilt(y, y[0]);
+  y.reverse();
+  return y.slice(pl, pl + n);
+}
+
+/** The offline a_hp on [t0, t1]: raw samples (uneven browser rate) linearly resampled to the rate_hi_hz grid, median
+ *  removed, zero-phase band-passed (filters.py, padlen 27), then cut to the window. The whole buffer is filtered so the
+ *  window edges see real signal, not padding. Returns the windowed values; the grid rate is rate_hi_hz. */
+export function offlineBand(pts: { t: number; r: number }[], t0: number, t1: number, rateHz = LIVE_PARAMS.rate_hi_hz): number[] {
+  if (pts.length < 4) return [];
+  const step = 1000 / rateHz;
+  const grid: number[] = [], gt: number[] = [];
+  let j = 0;
+  for (let t = pts[0].t; t <= pts[pts.length - 1].t; t += step) {
+    while (j + 1 < pts.length - 1 && pts[j + 1].t <= t) j++;
+    const a = pts[j], b = pts[j + 1];
+    const u = b.t > a.t ? Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t))) : 0;
+    grid.push(a.r + u * (b.r - a.r)); gt.push(t);
+  }
+  const med = medianOf(grid);
+  const y = bandpass50(grid.map((v) => v - med));
+  const out: number[] = [];
+  for (let i = 0; i < y.length; i++) if (gt[i] >= t0 && gt[i] <= t1) out.push(y[i]);
+  return out;
 }
 
 /** Causal high-pass: two cascaded one-pole stages at fc, dt-aware (the browser rate is uneven). */
@@ -243,6 +319,7 @@ export interface LiveEvent {
 export interface LiveContext { speedKmh: number | null; lat: number | null; lon: number | null; quiet: string | null }
 
 interface Pt { t: number; y: number }
+interface HPt extends Pt { r: number }   // r: the raw vertical before the high-pass (for the offline-way hf_frac)
 
 export function gradeOf(q: number, p: LiveParams = LIVE_PARAMS): 1 | 2 | 3 {
   if (q < p.grade2_mult * p.J_star) return 1;
@@ -257,7 +334,7 @@ export class LiveDetector {
   /** Running |y| trace for a sparkline: the last ~10 s. */
   trace: Pt[] = [];
   private hp: HighPass;
-  private hist: Pt[] = [];               // last ~4 s of high-passed vertical
+  private hist: HPt[] = [];              // last ~4 s of high-passed (y) and raw (r) vertical
   private bg: number[] = [];             // quiet-sample |y| ring for the uncalibrated running background
   private bgSigma: number | null = null;
   private bgAt = 0;
@@ -302,7 +379,7 @@ export class LiveDetector {
     }
     const y = this.hp.step(s.t, raw);
     const warm = (s.t - this.startT) / 1000 >= WARMUP_S;
-    this.hist.push({ t: s.t, y });
+    this.hist.push({ t: s.t, y, r: raw });
     // keep 4 s, and never drop a sample of the open event: a slow long-wheelbase crossing (bus at 10 km/h: merge gap
     // 2.6 s) outlasts 4 s, and finish() then measured hit_len from the wrong place (0.0-0.7 m on real breakers).
     const keepFrom = this.open ? Math.min(s.t - 4000, this.open.tFirst - this.p.pad_s * 1000) : s.t - 4000;
@@ -370,7 +447,9 @@ export class LiveDetector {
     const first: 'up' | 'down' = firstIdx >= 0 && win[firstIdx].y < 0 ? 'down' : 'up';
     const span = win.length > 1 ? (win[win.length - 1].t - win[0].t) / 1000 : 0;
     const fs = span > 0 ? (win.length - 1) / span : 0;
-    const hf = fs >= p.profile_hi_min_hz ? hfFrac(win.map((q) => q.y), fs, p.hf_hz) : null;
+    // hf_frac the offline way (features.band_energy_frac on the 0.5-20 Hz zero-phase band, 50 Hz grid): the causal y
+    // keeps 20-30 Hz seat/engine vibration that offline filters out, which read breakers as "sharp" (DIAGNOSIS.md).
+    const hf = fs >= p.profile_hi_min_hz ? hfFrac(offlineBand(this.hist, t0, t1, p.rate_hi_hz), p.rate_hi_hz, p.hf_hz) : null;
     const long = (t1 - t0) / 1000 > p.rough_max_s;
 
     // Classification (live only; the offline detector of record is unchanged). From the first labelled bus drive:
