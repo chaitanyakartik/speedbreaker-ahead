@@ -96,3 +96,11 @@ def test_user_gets_403_on_drives_but_can_upload(env):
     # everything Live map / Warn read stays public
     for path in ("/v1/health", "/v1/config", "/v1/hazards"):
         assert call(env, "GET", path, headers=h)[0] == 200
+
+
+def test_user_can_ask_for_routes(env):
+    """POST /v1/route is for both apps: a user token is accepted (local fake provider), no token is 401."""
+    utok = call(env, "POST", "/v1/auth/login", {"username": "user123", "password": "user123"})[1]["token"]
+    body = {"from": {"lat": 12.9569, "lon": 77.7011}, "to": {"lat": 12.9582, "lon": 77.6675}}
+    assert call(env, "POST", "/v1/route", body, headers=_bearer(utok))[0] == 200
+    assert call(env, "POST", "/v1/route", body)[0] == 401

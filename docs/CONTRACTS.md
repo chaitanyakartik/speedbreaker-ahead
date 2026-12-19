@@ -126,7 +126,7 @@ labelled "placeholder voice".
 (R = 6371008.8 m), which is exact enough within 350 m.
 
 ## 8. API
-Exactly STACK-LOCAL §7, plus §14 (login, drives list/detail, `/v1/packs`). The local server also serves the public namespace as static files at `/packs/*` and
+Exactly STACK-LOCAL §7, plus §14 (login, drives list/detail, `/v1/packs`) and §15 (`POST /v1/route`). The local server also serves the public namespace as static files at `/packs/*` and
 `/voice/*` (**ADDED**), so Vite can proxy `/v1`, `/packs` and `/voice` to one place.
 
 ## 9. Committed test drives for `make prove` **ADDED**
@@ -297,3 +297,63 @@ auth, content type from the extension (`.m4a` = `audio/mp4`), `cache-control: no
 `manifest.json`; missing or a bad key (`..`) → 404. With no CloudFront on this account, the Amplify host rewrites
 `/packs/<*>` → `<api>/v1/packs/<*>` and `/voice/<*>` → `<api>/v1/voice/<*>`, ahead of the SPA rule
 (`infra/amplify-rules.json`, applied by `tools/amplify_deploy.sh`).
+
+## 15. Navigate: `POST /v1/route` **ADDED** (2026-12-19, owner: pick a source and a destination, show the best road by quality; simulated data is fine)
+Implemented in `sba/api/routes.py` (`plan_route`), `sba/core/navigate.py` (pure scoring), `sba/sim/road_quality.py`
+(SIMULATED quality field) and the RouteProvider port (`sba/ports.py`; adapters `sba/adapters/local/fake_routes.py`,
+`sba/adapters/aws/location_routes.py`, picked by `SBA_ROUTES` in `sba/config.py`). Page: `web/src/pages/navigate.tsx`.
+
+**Request.** `POST /v1/route` with `Authorization: Bearer <token>` (any logged-in role, admin or user, or the write passcode:
+each call can cost an Amazon Location request) and body `{"from": {"lat", "lon"}, "to": {"lat", "lon"}}`.
+Errors: `401 auth_required`; `400 bad_json | bad_point | too_close` (< 50 m) `| too_far` (> 60 km straight line, a demo
+guard); `404 no_route`; `429 rate_limited` (`{"error": {"code", "message", "retry_after_s"}}` + a `retry-after` header);
+`502 routes_unavailable` (Amazon Location failed); `503 routes_not_configured`.
+
+**Cost cap** (design limits, not measurements; in memory, per process = per warm Lambda instance, so N warm instances
+allow N times this): (1) a client may make **60 calls per hour** (sliding window; every call after auth and validation
+counts, cache hits included), keyed by the Bearer token when one is valid, else by the client IP (`x-sba-client-ip`,
+which `lambda_http` sets from API Gateway's `requestContext.http.sourceIp` and `local_server` from the connection,
+dropping any client-sent value); over that: 429. (2) The provider's answer is cached **10 min**, keyed on the provider
+and `from`/`to` each rounded to a ~50 m cell (≤ 500 entries); a hit is scored afresh against the current pack and
+drive coverage, the reply echoes the request's own `from`/`to` and says `routes_cached: true`.
+
+**Routes.** Up to 3 (1 + `MaxAlternatives=2`). `SBA_ROUTES=aws`: Amazon Location Routes v2 `CalculateRoutes` (Car,
+`LegGeometryFormat=Simple`, positions `[lon, lat]`; distance/duration from `Routes[].Summary`, else the legs'
+`VehicleLegDetails.Summary.Overview`; `via` from `MajorRoadLabels`). Unset/`local`: the SIMULATED local provider: a
+processed drive's own `track.json` path (accepted fixes only) when it passes within 300 m of `from` and later within
+300 m of `to`, plus synthetic arcs bowed sideways. Every local route's duration = its length / one SIMULATED speed
+(18 km/h), recorded or synthetic alike, so the fake never favours a route for how it was made.
+
+**Scoring (per route).**
+- `mapped_frac`: the share of the route's 50 m steps whose midpoint is within 30 m of a recorded drive track: the
+  accepted fixes (`len < 7 or fix[6]`) of every `derived/<id>/track.json`, read through the storage port, joined into
+  segments (never across a rejected fix, `seg_break_before` or a gap > 100 m) and rasterised every 5 m into a 30 m cell
+  grid. The grid is built once per process and extended with new drives at most every 10 min. Breakers exist only
+  where drives went, so a road nobody drove has no breaker data, not zero breakers.
+- `breakers`: entries of the published pack (`pub/packs/<region>/latest.json`, §5, the file the app serves) with
+  `t == "breaker"`, within 20 m of the polyline, with `hd` within 45° of the route's bearing at the closest point, and
+  whose closest point on the route is on the driven part (within 30 m of a track); each id once; never extrapolated
+  to the undriven part. They are real or SIMULATED as the pack's `provenance` says (`breakers_source`). No pack → 0.
+  `positions` = `[{id, lat, lon, at_km, state, off_m}]` by `at_km`; `scored` = `mapped_frac >= 0.5`.
+- `quality_mean`, `poor_km`, `poor_stretches`: **SIMULATED** (`sba/sim/road_quality.py`): a deterministic synthetic
+  0-10 field (seeded value noise on 100/400/1600 m grids + four demo bad patches), sampled at the midpoint of every 50 m
+  step; `quality_mean` length-weighted; a step under 4.0 is poor.
+- `base_score = duration_min + 3.0 × poor_km`; `score = base_score + 1.0 × breakers` for a route at least half driven
+  (`ranked_by: "time+quality+breakers"`), else `score = base_score` (`ranked_by: "time+quality"`). Minutes, lower is
+  better; the weights, 30 m and 0.5 are design choices, not measurements.
+- `recommended` (exactly one): the driven route with the lowest `score` (tie → shorter duration). A less-than-half-driven
+  route is recommended instead only if its `base_score` is below the `base_score` of **every** driven route, so it never
+  wins on a breaker count it does not have. With no driven route at all, the lowest `base_score` wins.
+
+**Reply.** `200 {"from", "to", "quality_source": "SIMULATED", "routes_source": "amazon-location" | "SIMULATED",
+"routes_cached", "breakers_source": {"pack_version", "provenance": "real" | "SIMULATED" | null, "simulated",
+"n_breakers_in_pack"}, "coverage": {"n_drives", "driven_near_m", "mapped_min_frac", "error"}, "scoring": {"formula",
+"w_breaker_min", "w_poor_km_min", "poor_below", "sample_m", "breaker_near_m", "heading_tol_deg", "mapped_min_frac"},
+"routes": [{"id": "A", "label": "Route A", "via", "geometry": "amazon-location" | "recorded-drive" | "SIMULATED",
+"drive_id", "distance_km", "duration_min", "mapped_frac", "breakers": {"count", "positions", "scored"},
+"quality_mean", "poor_km", "poor_stretches": [[[lon, lat]]], "base_score", "score", "ranked_by", "polyline":
+[[lon, lat]] (≤ 2000 points, evenly decimated; scoring uses all), "recommended"}]}`.
+The page tags every quality value "Simulated road quality", the routes too when `routes_source` is `SIMULATED`, and the
+breakers "Simulated speed breakers" when the pack's provenance is `SIMULATED`. Each card says "Speed breakers: N (P% of
+this road driven)" or "Not driven yet: no breaker data", and the one-line reason never claims fewer breakers for a
+route whose breakers were not scored.

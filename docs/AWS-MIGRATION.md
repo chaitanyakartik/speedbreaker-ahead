@@ -74,7 +74,7 @@ Kajal neural for en-IN (and for hi-IN, for Tier 2).
 | Base map | MapLibre + OSM raster tiles | the same OSM tiles. **Optional / Tier 2:** an **Amazon Location Maps v2** style via an API key (maps only, referer-restricted), falling back to OSM; AttributionControl always on | the map itself (captioned "Base map: Amazon Location Service" only if that style is used) | 1 (Location optional / 2) |
 | Map matcher | none in Tier 1 (raw GPS + heading); corridor nearest-edge in Tier 2 | **Location SnapToRoads** (≤ 200 points per call) then the corridor nearest-edge step | snapped vs raw trace | 2 |
 | Geofence | haversine | **Location geofence collection** `sba-hazards` + `ForecastGeofenceEvents` | console circles; "140 m, ENTER in 9 s", opposite heading empty | 3 |
-| Routes | fixture | **Location CalculateRoutes**, `MaxAlternatives` | route cards | 2, gated |
+| Routes (Navigate, `POST /v1/route`, CONTRACTS §15) | `SBA_ROUTES` unset: SIMULATED local provider (a recorded drive's path + synthetic arcs, no network) | **Amazon Location Routes v2** `geo-routes:CalculateRoutes` (Car, `MaxAlternatives=2`, `LegGeometryFormat=Simple`) from the `api` Lambda (`SBA_ROUTES=aws`, IAM below); no API key. Road quality on the cards stays SIMULATED (`sba/sim/road_quality.py`, kept in the bundle) | the /navigate route cards | built 2026-12-19 |
 | Logs and metrics | jsonl + stdout | **CloudWatch Logs** (7-day retention) + Embedded Metric Format | one log line | 1 |
 | Write passcode | `.env` | **SSM Parameter Store** SecureString | — | 1 |
 | Cost guard | — | **AWS Budgets** with credits excluded | — | 1 |
@@ -145,7 +145,8 @@ direct `StartSpeechSynthesisTask` integration, because that names its output fil
 
 ### 3.3 Lambda packaging (no Docker)
 - `make bundle` (includes `sba/params/`, so Lambda runs the frozen parameters): `uv pip install --python-platform aarch64-manylinux2014 --python-version 3.12 --target build/lambda
-  numpy scipy`, then copies `sba/` without `api/local_server.py` and without the eval tools. (Tier 2: it also copies
+  numpy scipy`, then copies `sba/` without `api/local_server.py`, without the eval tools and without
+  `sim/synth_drive.py` (`sim/road_quality.py` stays: `POST /v1/route` samples the SIMULATED quality field; 2026-12-19). (Tier 2: it also copies
   `data/roads/corridor.geojson` into the bundle at `sba/data/corridor.geojson`, and a unit test asserts it is there.)
 - **The zip is first invoked on Friday night** (the first deploy, §7): its handler runs `import scipy.signal`. If that
   fails, rebuild with `--python-platform aarch64-manylinux_2_28` (the python3.12 runtime is Amazon Linux 2023, glibc
@@ -192,7 +193,8 @@ deploy to fail. The pipeline steps share one role built with CDK grants.
 | | `ssm:GetParameter` (+ `kms:Decrypt` via SSM) | `/sba/write-passcode`, `/sba/login`, `/sba/auth-secret` (by full parameter ARN; see LEARNINGS 2026-12-18 on the ARN fix) |
 | | `dynamodb:GetItem, Query, PutItem, UpdateItem` (incl. reading `EVAL#latest`) | table |
 | | `states:StartExecution` | pipeline state machine |
-| | `geo:ForecastGeofenceEvents` (Tier 3) / `geo-routes:CalculateRoutes` (Tier 2) | collection / route provider |
+| | `geo-routes:CalculateRoutes` (Navigate, **in compute_stack.py since 2026-12-19**; UNVERIFIED until deployed) | `arn:aws:geo-routes:<region>::provider/default` |
+| | `geo:ForecastGeofenceEvents` (Tier 3) | collection |
 | | no delete rights: `POST /v1/admin/reset-demo` exists only locally; on AWS, `make reset-demo` runs on the laptop with the owner's profile | — |
 | `voice_synth` (Tier 2) | `polly:SynthesizeSpeech` (resource `*`; the action has no per-voice ARN); `s3:PutObject` `voice/*` | public bucket |
 | `write_manifest` (Tier 2) | `s3:ListBucket` (prefix `voice/*`), `s3:PutObject` `voice/manifest.json` | public bucket |
@@ -221,6 +223,11 @@ deploy to fail. The pipeline steps share one role built with CDK grants.
 - **Location** (Tier 2 only): the phone never calls Location per GPS fix. SnapToRoads runs once per drive (a 20-minute drive at 1 Hz is
   about 1,200 fixes = 6 calls of ≤ 200). The map is loaded by people looking at the Map page. Per-request prices were
   not fetched (UNVERIFIED): read them before Tier 2 uses Location and record them in `docs/evidence/`.
+  Navigate (`POST /v1/route`): at most one CalculateRoutes request per "Find roads" tap, login-gated, under the same
+  stage throttle; nothing calls it in the background. Cost cap in the api Lambda (CONTRACTS §15; design limits, in
+  memory per warm instance): answers cached 10 min per from/to rounded to ~50 m, and 60 calls per hour per login token
+  (per client IP when the passcode is used) → `429 rate_limited`. Worst case is therefore 60 billed calls per hour per
+  token per warm instance. Its per-request price is likewise not fetched (UNVERIFIED).
 - **Polly:** 53 English clips × about 45 characters ≈ 2.4k characters per render (126 clips ≈ 5.7k in Tier 2); rendered
   only by `make clips-polly`.
 - **CloudFront:** default domain (no certificate, no Route 53).

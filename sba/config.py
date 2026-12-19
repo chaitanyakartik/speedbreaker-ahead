@@ -139,6 +139,27 @@ def make_workflow(kind: str, ports):
     return InprocWorkflow(ports, mode=kind, sync=env("SBA_WORKFLOW_SYNC", "0") == "1")
 
 
+ROUTES_KINDS = ("local", "aws")
+
+
+def make_routes(kind: str, storage=None):
+    """Navigate's RouteProvider (CONTRACTS §15): SBA_ROUTES=aws -> Amazon Location Routes v2 (the api Lambda sets it);
+    unset/local -> the SIMULATED local provider (recorded drive tracks + synthetic arcs), no network."""
+    if kind not in ROUTES_KINDS:
+        raise ValueError(f"SBA_ROUTES={kind!r}: must be one of {', '.join(ROUTES_KINDS)}")
+    if kind == "aws":
+        if not env("AWS_LAMBDA_FUNCTION_NAME") and (env("AWS_PROFILE") != "winterhacks"
+                                                     or env("AWS_REGION") != "ap-south-1"):
+            raise RuntimeError("SBA_ROUTES=aws on the laptop needs AWS_PROFILE=winterhacks AWS_REGION=ap-south-1 "
+                               "(CLAUDE.md)")
+        from sba.adapters.aws.location_routes import LocationRoutes
+
+        return LocationRoutes(region=env("AWS_REGION") or None)
+    from sba.adapters.local.fake_routes import LocalRoutes
+
+    return LocalRoutes(storage)
+
+
 def make_ports():
     """Adapter factory: each port picked by its own env var; default all-local (STACK-LOCAL §5, §8).
     SBA_STORAGE=local|s3, SBA_STORE=sqlite|dynamodb, SBA_WORKFLOW=inproc|stepfunctions|deferred. Any mix works on the
@@ -150,6 +171,8 @@ def make_ports():
     ports = Ports(storage=make_storage(storage_kind), store=make_store(store_kind), workflow=None,
                   params=load_params())
     ports.workflow = make_workflow(wf_kind, ports)
+    # ports.routes stays None: POST /v1/route builds it on first use, so a routes misconfiguration never takes down
+    # the other routes (health, login, drives).
     return ports
 
 
@@ -176,8 +199,9 @@ def reset_passcode_cache() -> None:
 
 
 class Ports:
-    def __init__(self, storage, store, workflow, params):
+    def __init__(self, storage, store, workflow, params, routes=None):
         self.storage = storage
         self.store = store
         self.workflow = workflow
         self.params = params
+        self.routes = routes  # Navigate's RouteProvider (make_routes); None -> built on first use by POST /v1/route

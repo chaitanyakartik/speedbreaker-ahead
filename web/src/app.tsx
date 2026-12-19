@@ -14,6 +14,7 @@ import { LivePage } from './pages/live';
 import { DriveDetailPage } from './pages/drivedetail';
 import { RoadMapPage } from './pages/roadmap';
 import { UserHome } from './pages/userhome';
+import { NavigatePage } from './pages/navigate';
 import { ThemeGallery } from './components/Gallery';
 import { CrashOverlay } from './components/CrashOverlay';
 import { DebugPill } from './lib/debugpill';
@@ -39,9 +40,10 @@ const ROUTES: Record<string, () => preact.JSX.Element> = {
   '/demo': Demo,
   '/label': Label,
   '/roadmap': RoadMapPage,
+  '/navigate': NavigatePage, // pick the best road (docs/CONTRACTS.md §15)
 };
 /** The "user" login (docs/CONTRACTS.md §14) sees only these; any other page (survey, past drives, tools) goes Home. */
-export const USER_PATHS = new Set(['/', '/login', '/live', '/drive', '/roadmap', '/settings']);
+export const USER_PATHS = new Set(['/', '/login', '/live', '/drive', '/roadmap', '/navigate', '/settings']);
 export function userMayOpen(path: string): boolean { return USER_PATHS.has(path) && driveIdFromPath(path) == null; }
 /** Older tool pages keep the plain look and the debug pill; the themed stage pages own the whole screen. */
 const PILL_PAGES = new Set(['/check', '/debug', '/drives', '/label', '/demo', '/map']);

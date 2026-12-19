@@ -89,7 +89,7 @@ bundle: ## Lambda zip contents in build/lambda: numpy + scipy for arm64 py3.12, 
 	uv pip install --quiet --python-platform aarch64-manylinux2014 --python-version 3.12 --only-binary=:all: \
 	  --target build/lambda numpy scipy
 	cp -R sba build/lambda/sba
-	rm -rf build/lambda/sba/api/local_server.py build/lambda/sba/eval build/lambda/sba/sim
+	rm -rf build/lambda/sba/api/local_server.py build/lambda/sba/eval build/lambda/sba/sim/synth_drive.py
 	find build/lambda -name __pycache__ -type d -prune -exec rm -rf {} +
 	@du -sh build/lambda | sed 's/^/unzipped bundle size: /'
 

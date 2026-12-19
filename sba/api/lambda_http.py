@@ -12,6 +12,11 @@ def handler(event, context=None):
     path = event.get("rawPath", "/")
     query = event.get("queryStringParameters") or {}
     headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
+    # the caller's address for the Navigate rate limit: API Gateway's own sourceIp, never a client-sent header
+    headers.pop(routes.CLIENT_IP_HEADER, None)
+    ip = event.get("requestContext", {}).get("http", {}).get("sourceIp")
+    if ip:
+        headers[routes.CLIENT_IP_HEADER] = ip
     body = event.get("body")
     if body is not None and event.get("isBase64Encoded"):
         body = base64.b64decode(body)

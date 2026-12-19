@@ -33,7 +33,10 @@ async def catch_all(path: str, request: Request):
         headers = {"cache-control": "no-cache"} if f.name == "latest.json" or f.name == "manifest.json" else {}
         return FileResponse(f, headers=headers)
     body = await request.body()
+    hdrs = {k: v for k, v in request.headers.items() if k.lower() != routes.CLIENT_IP_HEADER}
+    if request.client:  # the connection's address for the Navigate rate limit, never a client-sent header
+        hdrs[routes.CLIENT_IP_HEADER] = request.client.host
     status, headers, out = await run_in_threadpool(routes.handle, request.method if request.method != "HEAD" else "GET", p,
-                                         dict(request.query_params), dict(request.headers), body)
+                                         dict(request.query_params), hdrs, body)
     return Response(out, status_code=status, headers={k: v for k, v in headers.items() if k != "content-type"},
                     media_type=headers.get("content-type"))

@@ -10,6 +10,7 @@ import { getDeviceName, setDeviceName, shortDeviceId, DEVICE_NAME_MAX } from '..
 import { deviceId, type Stage } from '../lib/recorder';
 import { subscribeUploads } from '../lib/uploader';
 import { PageHead, statusWord } from './ui';
+import { NavigateCard } from './navigate';
 
 const SAFETY_KEY = 'sba.safety.v1';
 const CACHE_KEY = 'sba.drives.cache.v1';
@@ -206,6 +207,7 @@ export function Home() {
         <span class="app-stage__txt"><b>Road map</b><span>Every mapped speed breaker, as users see it</span></span>
         <span class="app-stage__go" aria-hidden="true" />
       </a>
+      <NavigateCard />
 
       <h2 class="app-h2">Past drives</h2>
       <div class="app-filterlabel">Phone</div>
