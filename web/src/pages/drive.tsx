@@ -8,7 +8,7 @@ import { controlsLocked, setStatus, useStatus } from '../lib/status';
 import { chime, loadClips, mutedFor, play, resumeAudio, setMutedUntil, stopAll, unlockAudio, voiceLabel } from '../lib/audio';
 import { cachedPack, fmtAge, isSimulated, loadPack, packAgeMs, type Pack } from '../lib/pack';
 import { createWarner, fmtDistance, type Fix, type Screen, type Utterance, type Warner } from '../lib/warner';
-import { onGpsFix, startGps, stopGps } from '../lib/gps';
+import { gpsProblem, onGpsFix, startGps, stopGps, useGps } from '../lib/gps';
 import { requestMotionPermission } from '../lib/sensors';
 import { crash } from '../lib/crashsession';
 import { recorder, useRecorder, type GpsFix } from '../lib/recorder';
@@ -81,6 +81,7 @@ type Phase = 'idle' | 'starting' | 'on' | 'nopack';
 
 export function Drive() {
   const st = useStatus();
+  const gpsBad = gpsProblem(useGps(), performance.now());
   const rec = useRecorder();
   const [phase, setPhase] = useState<Phase>('idle');
   const [screen, setScreen] = useState<Screen | null>(null);
@@ -233,6 +234,11 @@ export function Drive() {
       <div style={`position:absolute;top:0;left:0;right:0;padding:6px 10px;font-size:13px;color:${DIM};text-align:center;z-index:1`}>
         {strip}
       </div>
+      {gpsBad && phase !== 'starting' && (
+        <div data-testid="gps-problem" style="position:absolute;top:30px;left:10px;right:10px;z-index:2;padding:10px 12px;border-radius:10px;background:#b3261e;color:#fff;font-size:15px;font-weight:600;line-height:1.3">
+          {gpsBad.text}
+        </div>
+      )}
       {phase === 'starting'
         ? <div style={`display:flex;height:100%;align-items:center;justify-content:center;color:${DIM};font-size:4vh`}>
             Loading the pack and clips…

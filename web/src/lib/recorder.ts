@@ -9,7 +9,7 @@ import { getStatus, setStatus } from './status';
 import * as db from './idb';
 import type { DriveRec, DriveSummary } from './idb';
 import { motionState, onMotionSample } from './sensors';
-import { onGpsFix } from './gps';
+import { gpsProblem, gpsState, onGpsFix } from './gps';
 import { getDeviceName } from './device';
 import { autoUploadOnStop } from './uploader';
 
@@ -388,6 +388,7 @@ class Recorder {
   private hiddenAt: { epoch: number; mono: number } | null = null;
   private lastWake: string | null = null;
   private lastClock: string | null = null;
+  private lastGpsProblem = 'ok';
   private subs = new Set<() => void>();
 
   subscribe(f: () => void) { this.subs.add(f); return () => { this.subs.delete(f); }; }
@@ -409,7 +410,7 @@ class Recorder {
     this.chunkCols = emptyColumns(); this.pending = emptyColumns();
     this.samples = 0; this.gpsFixes = 0; this.savedChunks = 0; this.bytes = 0;
     this.lastGap = null; this.lastError = null; this.dist = new DistanceMeter();
-    this.lastWake = null; this.lastClock = null;
+    this.lastWake = null; this.lastClock = null; this.lastGpsProblem = 'ok';
     this.unsubs.push(onMotionSample((s) => this.onImu(s)));
     this.unsubs.push(onGpsFix((f) => this.onGps(f)));
     this.timers.push(setInterval(() => this.flush(), FLUSH_MS));
@@ -526,6 +527,8 @@ class Recorder {
     if (now >= this.t0 + CHUNK_MS + 1000 && !document.hidden) this.roll(now);
     const ws = getStatus().wakeLock;
     if (ws !== this.lastWake) { this.log('wake_lock', { state: ws }); this.lastWake = ws; }
+    const gp = gpsProblem(gpsState, now)?.kind ?? 'ok';
+    if (gp !== this.lastGpsProblem) { this.log('gps_problem', { kind: gp, acc_m: gpsState.last?.acc_m ?? null, error: gpsState.error?.code ?? null }); this.lastGpsProblem = gp; }
     if (motionState.clock && motionState.clock !== this.lastClock) { this.log('imu_clock', { source: motionState.clock }); this.lastClock = motionState.clock; }
     if (this.pending.imu.t_mono_ms.length || this.pending.gps.t_epoch_ms.length) {
       const b: db.BlockRec = { drive_id: this.drive.drive_id, seq: this.seq, part: this.part++, t0_mono_ms: this.t0, data: this.pending };

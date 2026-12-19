@@ -116,6 +116,27 @@ export function stopGps() {
   emit();
 }
 
+/** GPS no better than this is blurred (an "approximate" site permission or cell-tower position gives ~2000 m). */
+export const GPS_COARSE_M = 100;
+/** No new fix for this long while watching = GPS has stalled. */
+export const GPS_STALE_S = 15;
+/** How long after the watch starts before "no fix yet" counts as a problem (a cold start can take a while). */
+export const GPS_FIRST_FIX_S = 20;
+const SITE_FIX = 'In Chrome: tap the icon left of the address › Permissions › Location › Precise (or Reset permissions), then reload.';
+
+/** The GPS problem a recording screen must show, or null. 2026-12-19: a whole survey recorded one 2000 m fix and
+ * nothing else (the AWS site's Chrome location permission was approximate) and the screen never said so. */
+export function gpsProblem(g: GpsState, nowMono: number): { kind: 'denied' | 'coarse' | 'stale' | 'none'; text: string } | null {
+  if (g.error?.code === 1) return { kind: 'denied', text: `Location is off for this site. ${SITE_FIX}` };
+  if (!g.watching || g.startedAt == null) return null;
+  const since = (nowMono - g.startedAt) / 1000;
+  if (!g.last) return since >= GPS_FIRST_FIX_S ? { kind: 'none', text: `No GPS after ${Math.round(since)} s. Check Location is on. ${SITE_FIX}` } : null;
+  const age = (nowMono - g.last.t_recv_mono_ms) / 1000;
+  if (g.last.acc_m != null && g.last.acc_m > GPS_COARSE_M) return { kind: 'coarse', text: `GPS is blurred (±${Math.round(g.last.acc_m)} m): this drive won't map. ${SITE_FIX}` };
+  if (age >= GPS_STALE_S) return { kind: 'stale', text: `GPS stopped updating ${Math.round(age)} s ago. Check Location is on. ${SITE_FIX}` };
+  return null;
+}
+
 export function gpsErrorText(e: GpsState['error']): string | null {
   if (!e) return null;
   if (e.code === 1) return 'Location access is off for this site. Allow location in Settings, then reload.';

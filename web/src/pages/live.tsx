@@ -15,7 +15,7 @@ import { HazardIcon } from '../components/icons';
 import { controlsLocked, useStatus } from '../lib/status';
 import { recorder, useRecorder } from '../lib/recorder';
 import { motionNeedsPermission, motionSupported, requestMotionPermission, type MotionPermission } from '../lib/sensors';
-import { gpsState, gpsSupported, startGps, stopGps } from '../lib/gps';
+import { gpsProblem, gpsState, gpsSupported, startGps, stopGps, useGps } from '../lib/gps';
 import { NO_WAKELOCK_FIX, releaseWakeLock, requestWakeLock } from '../lib/wakelock';
 import { live, useLive } from '../lib/livesession';
 import { crash } from '../lib/crashsession';
@@ -70,6 +70,7 @@ export function LivePage() {
   const t = useTheme();
   const def = THEMES[t];
   const st = useStatus();
+  const gpsBad = gpsProblem(useGps(), performance.now());
   const rec = useRecorder();
   const lv = useLive();
   const locked = controlsLocked(st);
@@ -173,7 +174,7 @@ export function LivePage() {
       <div class="scr-banners">
         {denied && <div class="scr-banner">Motion access is off for this site. Reopen the link and allow it.</div>}
         {!denied && noMotion && <div class="scr-banner" data-testid="no-motion">No motion data is arriving.</div>}
-        {gpsState.error?.code === 1 && <div class="scr-banner" data-testid="gps-denied">Location is off for this site. Allow it in Chrome: lock icon › Permissions › Location.</div>}
+        {gpsBad && <div class="scr-banner" data-testid={gpsBad.kind === 'denied' ? 'gps-denied' : 'gps-problem'}>{gpsBad.text}</div>}
         {rec.lastError && <div class="scr-banner">Saving problem: {rec.lastError}</div>}
         {(st.wakeLock === 'unsupported' || st.wakeLock === 'lost') && <div class="scr-banner warn" title={NO_WAKELOCK_FIX}>Screen may sleep</div>}
       </div>

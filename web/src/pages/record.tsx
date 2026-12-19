@@ -7,7 +7,7 @@ import { controlsLocked, useStatus } from '../lib/status';
 import { recorder, useRecorder, type LabelType } from '../lib/recorder';
 import { listDrives, type DriveRec } from '../lib/idb';
 import { motionNeedsPermission, motionSupported, peakAbsA, requestMotionPermission, useMotion, type MotionPermission } from '../lib/sensors';
-import { gpsErrorText, gpsState, gpsSupported, startGps, stopGps, useGps } from '../lib/gps';
+import { gpsErrorText, gpsProblem, gpsState, gpsSupported, startGps, stopGps, useGps } from '../lib/gps';
 import { NO_WAKELOCK_FIX, releaseWakeLock, requestWakeLock } from '../lib/wakelock';
 import { ExportPanel, UploadPanel, fmtBytes, fmtDur } from './drives';
 import { live, useLive } from '../lib/livesession';
@@ -252,6 +252,7 @@ export function Record() {
   const noMotion = rec.samples === 0 && elapsed > 3000;
   const motionDenied = (permission === 'denied' || permission === 'error' || permission === 'unsupported') && rec.samples === 0;
   const fixAge = gps.last ? (performance.now() - gps.last.t_recv_mono_ms) / 1000 : null;
+  const gpsBad = gpsProblem(gps, performance.now());
   const gpsCls = st.gpsAccM == null || (fixAge != null && fixAge > 5) ? 'bad' : st.gpsAccM > 30 ? 'bad' : st.gpsAccM > 20 ? 'warn' : 'ok';
   const gapS = rec.lastGap ? Math.round(rec.lastGap.gap_ms / 1000) : 0;
   const showGap = rec.lastGap && gapHidden !== rec.lastGap.at_epoch_ms;
@@ -293,7 +294,7 @@ export function Record() {
                 Recording paused {gapS} s (screen off or app switched). Keep this page open.
               </p>
             )}
-            {gpsState.error?.code === 1 && <p class="banner bad" data-testid="gps-denied">Location is off for this site: allow it in Chrome site settings.</p>}
+            {gpsBad && <p class="banner bad" data-testid={gpsBad.kind === 'denied' ? 'gps-denied' : 'gps-problem'}>{gpsBad.text}</p>}
             {rec.lastError && <p class="banner bad">Saving problem: {rec.lastError}</p>}
             {(st.wakeLock === 'unsupported' || st.wakeLock === 'lost') && <p class="banner warn" title={NO_WAKELOCK_FIX}>Screen may sleep</p>}
           </div>
