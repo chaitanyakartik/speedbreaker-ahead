@@ -512,7 +512,21 @@ def eval_latest(ports, **_):
     return _json(200, strip_keys(it))
 
 
+def get_metrics(ports, headers, **_):
+    """Project numbers for the /metrics page (CONTRACTS §16): any login, like POST /v1/route. One scan of Drive items,
+    one of Run items, the published pack and the shipped ML model's evaluation block; no workflow API call."""
+    _require_login(headers)
+    from sba.core import metrics as MT
+    from sba.core.detect import ml as ML
+
+    drives = [it for it in ports.store.scan_prefix("DRIVE#") if it.get("sk") == "META" and it.get("drive_id")]
+    runs = [it for it in ports.store.scan_prefix("RUN#") if it.get("sk", "META") == "META"]
+    pack = _read_json_opt(ports.storage, f"pub/packs/{ports.params['pack']['region']}/latest.json")
+    return _json(200, DV.clean(MT.compute(drives, runs, pack, ML.load_model())))
+
+
 ROUTES = [
+    ("GET", re.compile(r"^/v1/metrics$"), get_metrics),
     ("GET", re.compile(r"^/v1/health$"), health),
     ("GET", re.compile(r"^/v1/config$"), get_config),
     ("PUT", re.compile(r"^/v1/drives/(?P<drive_id>[^/]+)$"), put_drive),

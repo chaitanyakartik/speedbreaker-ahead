@@ -357,3 +357,27 @@ The page tags every quality value "Simulated road quality", the routes too when 
 breakers "Simulated speed breakers" when the pack's provenance is `SIMULATED`. Each card says "Speed breakers: N (P% of
 this road driven)" or "Not driven yet: no breaker data", and the one-line reason never claims fewer breakers for a
 route whose breakers were not scored.
+
+## 16. ML side score `ml_p` and `GET /v1/metrics` **ADDED** (2026-12-20, owner: a small ML model and a metrics page)
+**`ml_p`.** `sba/core/detect/run.py` adds `ml_p` (0..1, 4 decimals, or null when a feature or the model is missing) to
+every detection: a logistic regression on `hit_len_m`, `hf_frac`, `jolt_peak`, `jolt_rms` and ln(speed)
+(`sba/core/detect/ml.py`, weights in `sba/params/ml_model.json`, fitted by `results/ml-2026-12-20/fit_ml.py`). It never
+changes `class`: the breaker rule stays the gate for the map, the pack and the warner. `GET /v1/drives/{id}` returns it
+on each `detections` entry (computed from the stored features for drives processed before it existed), and hazard
+`members` carry it (null for members merged before).
+
+**`GET /v1/metrics`** (any login, as `POST /v1/route`: a user or admin Bearer token, or the write passcode; else 401) →
+`{"drives": {drives, drives_processed, drives_failed, km, km_missing, hours}, "simulated_drives": <same shape>,
+"pipeline_runs": {succeeded, failed, running, other, total}, "map": {breakers, breakers_by_state, hazards, pack_version,
+provenance, generated_at} | null, "evaluation": <ml_model.json "evaluation"> + {model_version, trained_on, created} | null,
+"sources": {...}}`.
+- Real drives only in `drives`; provenance other than `real` (or `simulated: true`) goes to `simulated_drives`.
+- `km` = sum of the Drive items' `listing.km` over processed drives (no per-drive file read); a processed drive with no
+  `listing` yet counts in `km_missing`. `hours` = sum of (ended_at − started_at) over drives with both.
+- `pipeline_runs` = the stored Run items (`RUN#…`) by `status` (SUCCEEDED; FAILED/TIMED_OUT/ABORTED = failed;
+  RUNNING); the workflow API is never called.
+- `map` = the published `pub/packs/<region>/latest.json` (hazards with `t == "breaker"`, by build-time `st`); null
+  without a pack.
+- `evaluation` = leave-one-drive-out on the 4 labelled drives, rule vs ML model, MAIN (>= 20 km/h) and ALL counts,
+  precision/recall/F1 and MAIN false alarms per km (results/ml-2026-12-20/RESULTS.md).
+- Web: `/metrics` (both logins, linked from both Homes).
