@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectRow, fmtNum, loadMetrics, type Arm } from './metricsapi';
+import { detectRow, evalArms, fmtNum, loadMetrics, type Arm, type Evaluation } from './metricsapi';
 import { AuthRequiredError } from './drivesapi';
 
 // Hand-made fixtures (not a run's numbers).
@@ -15,6 +15,14 @@ describe('detectRow', () => {
   it('formats numbers and blanks', () => {
     expect(fmtNum(12.345, 1)).toBe('12.3');
     expect(fmtNum(null)).toBe('–');
+  });
+});
+
+describe('evalArms', () => {
+  const ev = { method: 'm', drives: 4, main_breakers: 10, main_km: 6.54, rule: arm(9, 2, 1), model: arm(3, 0, 7) } as Evaluation;
+  it('lists rule, model, then the offline GBT row only when present', () => {
+    expect(evalArms(ev).map((r) => r.id)).toEqual(['rule', 'model']);
+    expect(evalArms({ ...ev, gbt: arm(7, 2, 3) }).map((r) => r.id)).toEqual(['rule', 'model', 'gbt']);
   });
 });
 

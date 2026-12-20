@@ -194,7 +194,10 @@ def main():
                "ln_v_floor_mps": round(ML.V_FLOOR_MPS, 6), "trained_on": ids,
                "note": "Side score only: the breaker rule decides what the map shows. results/ml-2026-12-20.",
                "evaluation": evaluation}
-        (REPO / "sba/params/ml_model.json").write_text(json.dumps(out, indent=1) + "\n")
+        path = REPO / "sba/params/ml_model.json"
+        if path.exists() and "gbt" in json.loads(path.read_text()).get("evaluation", {}):  # fit_gbt.py's offline row
+            evaluation["gbt"] = json.loads(path.read_text())["evaluation"]["gbt"]
+        path.write_text(json.dumps(out, indent=1) + "\n")
         print("wrote sba/params/ml_model.json")
 
 

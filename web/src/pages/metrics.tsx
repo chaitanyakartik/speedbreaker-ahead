@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { PageHead } from './ui';
 import { AuthRequiredError } from '../lib/drivesapi';
-import { detectRow, fmtNum, loadMetrics, type Metrics } from '../lib/metricsapi';
+import { detectRow, evalArms, fmtNum, loadMetrics, type Metrics } from '../lib/metricsapi';
 import './metrics.css';
 
 function Tile({ k, v, unit, note, id }: { k: string; v: string; unit?: string; note?: string; id: string }) {
@@ -64,7 +64,7 @@ export function MetricsPage() {
               <table class="mx-table" data-testid="metrics-eval">
                 <thead><tr><th scope="col">Detector</th><th scope="col">Found</th><th scope="col">Alerts real</th><th scope="col">False alarms per km</th></tr></thead>
                 <tbody>
-                  {[{ a: ev.rule, label: 'Breaker rule (on the map)', id: 'rule' }, { a: ev.model, label: 'ML model (logistic regression)', id: 'model' }].map(({ a, label, id }) => {
+                  {evalArms(ev).map(({ a, label, id }) => {
                     const r = detectRow(a);
                     return (
                       <tr data-testid={`eval-${id}`}>
@@ -78,7 +78,7 @@ export function MetricsPage() {
                 </tbody>
               </table>
               <p class="mx-foot">Leave-one-drive-out on {ev.drives} labelled drives; {ev.main_breakers} main-road breakers, small test.
-                {' '}Main roads (20 km/h and up), {fmtNum(ev.main_km, 2)} km. The breaker rule decides what the map shows; the ML model is a second opinion.</p>
+                {' '}Main roads (20 km/h and up), {fmtNum(ev.main_km, 2)} km. The breaker rule decides what the map shows; the ML model is a second opinion{ev.gbt ? '; the gradient-boosted trees were evaluated offline only, not run in the pipeline' : ''}.</p>
             </div>
           ) : <p class="app-note">No evaluation shipped with this build.</p>}
         </>

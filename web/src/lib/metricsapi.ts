@@ -8,7 +8,7 @@ export interface Counts { tp: number; fp: number; fn: number; fp_pothole_tap?: n
 export interface Arm { name: string; MAIN: Counts; ALL: Counts }
 export interface Evaluation {
   method: string; drives: number; main_breakers: number; main_km: number;
-  rule: Arm; model: Arm; model_version?: string; trained_on?: string[]; created?: string;
+  rule: Arm; model: Arm; gbt?: Arm; model_version?: string; trained_on?: string[]; created?: string;
 }
 export interface Metrics {
   drives: DriveTotals;
@@ -47,6 +47,13 @@ export function detectRow(a: Arm): DetectRow {
     perKm: c.fp_per_km == null ? '–' : c.fp_per_km.toFixed(2),
     f1: c.f1.toFixed(2),
   };
+}
+
+/** The rows of the table, in order: the rule (the gate), the shipped LR model, and the offline GBT row when present. */
+export function evalArms(ev: Evaluation): { a: Arm; label: string; id: string }[] {
+  const rows = [{ a: ev.rule, label: 'Breaker rule (on the map)', id: 'rule' }, { a: ev.model, label: 'ML model (logistic regression)', id: 'model' }];
+  if (ev.gbt) rows.push({ a: ev.gbt, label: 'Gradient-boosted trees (offline only)', id: 'gbt' });
+  return rows;
 }
 
 export function fmtNum(x: number | null | undefined, digits = 0): string {

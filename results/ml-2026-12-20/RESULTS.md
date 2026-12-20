@@ -40,6 +40,26 @@ Final (all 4 drives): L2 0.1 (inner LODO MAIN F1 by L2: 0.01 0.67, 0.03 0.95, 0.
 0.03/0.1 -> larger), threshold 0.20. Standardised weights: hit_len +0.42, hf_frac -0.44, jolt_peak +0.29,
 jolt_rms +0.44, ln_v -0.26, bias -3.30. Full tables: `tables.md`.
 
+## Addendum: gradient-boosted trees (offline only)
+
+Protocol addendum fixed and committed before fitting (`PROTOCOL.md`). Re-run:
+`uv run --with scikit-learn python results/ml-2026-12-20/fit_gbt.py [--store ...] [--write-model]` (writes
+`gbt_results.json`; `--write-model` adds `evaluation.gbt` to `sba/params/ml_model.json`, the LR model is untouched).
+sklearn `GradientBoostingClassifier`, same features, labels, folds and scoring; grid (trees 50/100, depth 1/2, lr 0.1)
+and threshold chosen inside the training drives. **Evaluated offline, not used in the pipeline** (no `gbt_p` on
+detections, sklearn is not a runtime dependency).
+
+| arm, band | TP | FP | FN | precision | recall | F1 |
+|---|---:|---:|---:|---:|---:|---:|
+| GBT, MAIN | 7 | 2 (1 on pothole tap) | 3 | 0.78 | 0.70 | 0.74 |
+| GBT, ALL | 9 | 9 (3 on pothole tap) | 9 | 0.50 | 0.50 | 0.50 |
+
+False alarms per MAIN km: GBT 0.31 (rule 0.31, LR 0.00). So the GBT finds more than the LR (7 vs 3 of 10) but still
+fewer than the rule (9 of 10) at the same false-alarm rate: it does not beat the rule. Every fold picked the simplest
+setting (depth 1, 50 trees); thresholds swung from 0.10 to 0.60. Per fold MAIN TP/FP/FN: bus 2/0/1, 16:43 0/0/0,
+17:03 5/2/1, 17:31 0/0/1. Same tiny-n caveats as below apply (one breaker = 10 points of recall); this is one more arm
+tried on the same 10 MAIN breakers, so a small edge over the LR is weak evidence.
+
 ## Caveats
 - Tiny n: 198 candidate detections, 14 labelled breaker (of the 18 breaker taps, 3 have no detection in their window at
   all and 1 had its nearby detection taken by another tap in the one-to-one matching), 10 MAIN breaker taps. One breaker moves recall by 10 points.

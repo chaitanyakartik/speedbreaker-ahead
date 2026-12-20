@@ -42,8 +42,9 @@ def test_shipped_model_loads_and_is_complete():
     assert len(m["means"]) == len(m["scales"]) == len(m["weights"]) == 5 and 0 < m["threshold"] < 1
     assert len(m["trained_on"]) == 4 and m["created"] == "2026-12-20"
     ev = m["evaluation"]
-    assert {"rule", "model"} <= set(ev) and ev["main_breakers"] == 10
-    for arm in ("rule", "model"):
+    assert {"rule", "model", "gbt"} <= set(ev) and ev["main_breakers"] == 10
+    assert ev["gbt"]["name"] == "Gradient-boosted trees" and "not used in the pipeline" in ev["gbt"]["note"]
+    for arm in ("rule", "model", "gbt"):
         assert ev[arm]["MAIN"]["tp"] + ev[arm]["MAIN"]["fn"] == 10
 
 
