@@ -11,14 +11,16 @@ import { MetricsCard } from './metrics';
 
 const SAFETY_KEY = 'sba.safety.v1';
 
-const CARDS: { stage: 'map' | 'warn' | 'road'; href: string; title: string; note: string }[] = [
+const CARDS: { stage: 'demo' | 'map' | 'warn' | 'road'; href: string; title: string; note: string }[] = [
+  { stage: 'demo', href: '/demo', title: 'Desk demo', note: 'No car? Hear the warnings on a simulated drive' },
   { stage: 'map', href: '/live', title: 'Live map', note: 'Drive and watch bumps appear on the map' },
   { stage: 'warn', href: '/drive', title: 'Warn', note: 'Hear a warning before each speed breaker' },
   { stage: 'road', href: '/roadmap', title: 'Road map', note: 'Every speed breaker mapped on one map' },
 ];
 
-function CardIcon({ stage }: { stage: 'map' | 'warn' | 'road' }) {
+function CardIcon({ stage }: { stage: 'demo' | 'map' | 'warn' | 'road' }) {
   const t = useTheme();
+  if (stage === 'demo') return <UiIcon name="speak" size={36} theme={t} />;
   if (stage === 'map') return <UiIcon name="pin" size={38} theme={t} />;
   if (stage === 'warn') return <UiIcon name="speak" size={36} theme={t} />;
   return <HazardIcon kind="breaker" size={40} theme={t} />;

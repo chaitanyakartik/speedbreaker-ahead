@@ -24,6 +24,12 @@ some scooters, and how this one differs is in [docs/PRIOR-ART-COMPARISON.md](doc
 
 ## Try it
 - Live app: **https://main.d1ffa2n9l81sv7.amplifyapp.com**. Demo login: `user123` / `user123`.
+- **Judges, 60 seconds at a desk:** open the live app, tap **Continue as guest**, then
+  1. **Desk demo**: tap *Hear it*. The real warning engine replays a SIMULATED drive and speaks each warning before the breaker.
+  2. **Road map**: every speed breaker mapped from our real drives.
+  3. **Navigate**: pick two places; it compares routes by the real speed breakers on them (road quality there is SIMULATED, and labelled so).
+  4. **Metrics**: kilometres driven, pipeline runs, and the rule vs ML detectors on held-out drives.
+- Live map and Warn need a phone in a holder and a drive at 20-40 km/h.
 - Use Chrome on Android, allow **precise** location and motion sensors, put the phone in a holder, and drive at 20-40 km/h.
   "Live map" records a drive and shows breakers as you pass them. "Warn" speaks warnings for breakers already on the map.
   "Road map" shows the shared map.

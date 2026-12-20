@@ -8,6 +8,10 @@ import { HazardIcon } from '../components/icons';
 import { useTheme } from '../theme/theme';
 
 
+/** The public demo login (README "Try it"): the "user" role, no admin pages, no past drives. */
+export const GUEST_USER = 'user123';
+export const GUEST_PASS = 'user123';
+
 /** Where to go after login: the ?next= page when it is a same-site path, else home. */
 function nextPath(): string {
   const n = new URLSearchParams(location.search).get('next');
@@ -21,6 +25,15 @@ export function Login() {
   const [pass, setPass] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+
+  // Judges and visitors: one tap into the polished user view (its login is public in the README).
+  const guest = async () => {
+    if (busy) return;
+    setBusy(true); setErr(null);
+    const r = await login(GUEST_USER, GUEST_PASS);
+    setBusy(false);
+    if (r.ok) navigate(nextPath(), true); else setErr(r.error);
+  };
 
   const submit = async (e: Event) => {
     e.preventDefault();
@@ -60,6 +73,12 @@ export function Login() {
           <button type="submit" class="app-btn app-btn--primary app-btn--wide" style="margin-top:18px" disabled={busy || !user.trim() || !pass}
             data-testid="login-submit">{busy ? 'Logging in…' : 'Log in'}</button>
         </form>
+      )}
+      {!loggedIn && (
+        <div class="app-card" data-testid="login-guest-card">
+          <p style="margin-top:0">Judging or just looking? No account needed.</p>
+          <button type="button" class="app-btn app-btn--wide" onClick={guest} disabled={busy} data-testid="login-guest">Continue as guest</button>
+        </div>
       )}
     </main>
   );
