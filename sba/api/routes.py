@@ -512,14 +512,23 @@ def eval_latest(ports, **_):
     return _json(200, strip_keys(it))
 
 
+METRICS_FILL_MAX = 25  # a latency guard for one request (design limit, not a measurement)
+
+
 def get_metrics(ports, headers, **_):
     """Project numbers for the /metrics page (CONTRACTS §16): any login, like POST /v1/route. One scan of Drive items,
-    one of Run items, the published pack and the shipped ML model's evaluation block; no workflow API call."""
+    one of Run items, the published pack and the shipped ML model's evaluation block; no workflow API call. The only
+    per-drive file reads are the one-time `listing` fills below."""
     _require_login(headers)
     from sba.core import metrics as MT
     from sba.core.detect import ml as ML
 
     drives = [it for it in ports.store.scan_prefix("DRIVE#") if it.get("sk") == "META" and it.get("drive_id")]
+    # A processed drive from before the merge step wrote `listing` gets it filled once (cached on the Drive item, as
+    # GET /v1/drives does); capped per call so one request never reads many drives' files.
+    todo = [i for i, it in enumerate(drives) if it.get("status") == "done" and not isinstance(it.get("listing"), dict)]
+    for i in todo[:METRICS_FILL_MAX]:
+        drives[i] = _cached_listing(ports, drives[i])
     runs = [it for it in ports.store.scan_prefix("RUN#") if it.get("sk", "META") == "META"]
     pack = _read_json_opt(ports.storage, f"pub/packs/{ports.params['pack']['region']}/latest.json")
     return _json(200, DV.clean(MT.compute(drives, runs, pack, ML.load_model())))

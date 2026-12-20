@@ -49,7 +49,7 @@ export function MetricsPage() {
         <>
           <section class="mx-tiles" aria-label="Totals">
             <Tile id="km" k="Kilometres recorded" v={fmtNum(d.km, 1)} unit="km"
-              note={d.km_missing ? `${d.km_missing} processed drive(s) not measured yet` : `${fmtNum(d.hours, 1)} h of driving`} />
+              note={`${fmtNum(d.hours, 1)} h of driving${d.km_missing ? ` · ${d.km_missing} drive(s) had no GPS distance` : ''}`} />
             <Tile id="drives" k="Drives processed" v={fmtNum(d.drives_processed)} note={`${fmtNum(d.drives)} uploaded`} />
             <Tile id="breakers" k="Breakers mapped" v={m.map ? fmtNum(m.map.breakers) : '–'}
               note={m.map ? `${fmtNum(m.map.breakers_by_state.confirmed ?? 0)} confirmed${m.map.provenance === 'SIMULATED' ? ' · SIMULATED pack' : ''}` : 'No map published yet'} />

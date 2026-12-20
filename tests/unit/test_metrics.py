@@ -31,7 +31,7 @@ def run(rid, status):
 
 
 PACK = {"version": "v1", "provenance": "real", "generated_at": "2026-12-20T00:00:00Z",
-        "hazards": [{"id": "a", "t": "breaker", "st": "confirmed"}, {"id": "b", "t": "breaker", "st": "unconfirmed"},
+        "hazards": [{"id": "a", "t": "breaker", "st": "confirmed"}, {"id": "b", "t": "breaker", "st": "unconfirmed"}, {"id": "d", "t": "breaker", "st": "candidate"},
                     {"id": "c", "t": "pothole", "st": "confirmed"}]}
 
 
@@ -44,8 +44,8 @@ def test_compute_counts_real_apart_from_simulated():
     assert d == {"drives": 4, "drives_processed": 2, "drives_failed": 1, "km": 3.5, "km_missing": 1, "hours": 0.8}
     assert out["simulated_drives"]["km"] == 9.0 and out["simulated_drives"]["drives"] == 1
     assert out["pipeline_runs"] == {"succeeded": 2, "failed": 1, "running": 1, "other": 0, "total": 4}
-    assert out["map"]["breakers"] == 2 and out["map"]["hazards"] == 3
-    assert out["map"]["breakers_by_state"] == {"confirmed": 1, "unconfirmed": 1}
+    assert out["map"]["breakers"] == 2 and out["map"]["breakers_all"] == 3 and out["map"]["hazards"] == 4
+    assert out["map"]["breakers_by_state"] == {"confirmed": 1, "unconfirmed": 1, "candidate": 1}
     assert out["evaluation"]["model_version"] == "v"
 
 
@@ -95,3 +95,13 @@ def test_route_needs_a_login_and_serves_user_and_admin(env):
 def test_route_without_pack_is_200_with_null_map(env):
     st, out = call(env, "/v1/metrics", {"x-sba-passcode": "test-pass"})
     assert st == 200 and out["map"] is None and out["drives"]["drives"] == 0
+
+
+def test_route_fills_missing_listing_once_from_the_track(env):
+    did = "01BBBBBBBBBBBBBBBBBBBBBBBB"
+    env.store.put(drive(did, "done", minutes=5))  # processed before the merge step wrote `listing`
+    fixes = [[T0, 12.9, 77.6, 5, 10, 0, True, False], [T0 + 1000, 12.91, 77.6, 5, 10, 0, True, False]]
+    env.storage.put_bytes(f"derived/{did}/track.json", json.dumps({"fixes": fixes}).encode(), "application/json")
+    st, out = call(env, "/v1/metrics", {"x-sba-passcode": "test-pass"})
+    assert st == 200 and out["drives"]["km_missing"] == 0 and 1.0 < out["drives"]["km"] < 1.2
+    assert isinstance(env.store.get(*drive_key(did)).get("listing"), dict)  # cached on the Drive item

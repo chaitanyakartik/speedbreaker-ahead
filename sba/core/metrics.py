@@ -1,11 +1,13 @@
 """GET /v1/metrics body (docs/CONTRACTS.md §16). Pure: Drive items, Run items, the pack and the ML model in, one dict out.
 
-Everything comes from what the store already holds (no workflow API call, no per-drive file read):
+Everything comes from what the store already holds (no workflow API call):
 - drives / km / hours: Drive items (`DRIVE#<id>` / `META`). km = the item's `listing.km` (haversine path over the
-  track's accepted fixes, written by the merge step); a processed drive without `listing` counts in `km_missing`.
+  track's accepted fixes, written by the merge step; the route fills it once for older drives); a processed drive
+  still without `listing` counts in `km_missing`.
   hours = (ended_at - started_at) per drive. Real and SIMULATED drives are counted apart; the headline is real only.
 - pipeline runs: Run items (`RUN#<run_id>` / `META`) by their stored status.
-- breakers mapped: the published pack's hazards (`t == "breaker"`), by build-time state.
+- breakers mapped: the published pack's hazards with `t == "breaker"` that the Road map shows (build-time `st` not
+  candidate/retired); `breakers_all` and `breakers_by_state` count every pack breaker.
 - evaluation: the `evaluation` block of sba/params/ml_model.json (rule vs ML model, leave-one-drive-out).
 """
 from __future__ import annotations
@@ -52,7 +54,8 @@ def compute(drive_items: list[dict], run_items: list[dict], pack: dict | None, m
         by_state: dict[str, int] = {}
         for h in br:
             by_state[str(h.get("st") or "unknown")] = by_state.get(str(h.get("st") or "unknown"), 0) + 1
-        hz = {"breakers": len(br), "breakers_by_state": by_state, "hazards": len(hs),
+        shown = [h for h in br if h.get("st") not in ("candidate", "retired")]  # what the Road map shows (build-time st)
+        hz = {"breakers": len(shown), "breakers_all": len(br), "breakers_by_state": by_state, "hazards": len(hs),
               "pack_version": pack.get("version"), "provenance": pack.get("provenance"),
               "generated_at": pack.get("generated_at")}
 

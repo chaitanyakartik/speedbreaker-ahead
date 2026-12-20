@@ -368,16 +368,18 @@ on each `detections` entry (computed from the stored features for drives process
 
 **`GET /v1/metrics`** (any login, as `POST /v1/route`: a user or admin Bearer token, or the write passcode; else 401) →
 `{"drives": {drives, drives_processed, drives_failed, km, km_missing, hours}, "simulated_drives": <same shape>,
-"pipeline_runs": {succeeded, failed, running, other, total}, "map": {breakers, breakers_by_state, hazards, pack_version,
+"pipeline_runs": {succeeded, failed, running, other, total}, "map": {breakers, breakers_all, breakers_by_state, hazards, pack_version,
 provenance, generated_at} | null, "evaluation": <ml_model.json "evaluation"> + {model_version, trained_on, created} | null,
 "sources": {...}}`.
 - Real drives only in `drives`; provenance other than `real` (or `simulated: true`) goes to `simulated_drives`.
-- `km` = sum of the Drive items' `listing.km` over processed drives (no per-drive file read); a processed drive with no
-  `listing` yet counts in `km_missing`. `hours` = sum of (ended_at − started_at) over drives with both.
+- `km` = sum of the Drive items' `listing.km` over processed drives. A processed drive with no `listing` yet gets it
+  filled from `derived/` once and cached, as on `GET /v1/drives` (at most 25 per call); any still without a km (no
+  `listing`, or fewer than two accepted GPS fixes) count in
+  `km_missing`. `hours` = sum of (ended_at − started_at) over drives with both.
 - `pipeline_runs` = the stored Run items (`RUN#…`) by `status` (SUCCEEDED; FAILED/TIMED_OUT/ABORTED = failed;
   RUNNING); the workflow API is never called.
-- `map` = the published `pub/packs/<region>/latest.json` (hazards with `t == "breaker"`, by build-time `st`); null
-  without a pack.
+- `map` = the published `pub/packs/<region>/latest.json`: `breakers` = hazards with `t == "breaker"` whose build-time
+  `st` is not candidate/retired (what the Road map shows), `breakers_all` = every pack breaker; null without a pack.
 - `evaluation` = leave-one-drive-out on the 4 labelled drives, rule vs ML model, MAIN (>= 20 km/h) and ALL counts,
   precision/recall/F1 and MAIN false alarms per km (results/ml-2026-12-20/RESULTS.md).
 - Web: `/metrics` (both logins, linked from both Homes).
