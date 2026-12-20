@@ -221,6 +221,13 @@ def _r(v, nd):
     return None if v is None else round(v, nd)
 
 
+def ml_p_of(det: dict):
+    """ml_p for a detection stored before run.py wrote it (computed from its stored features; null without a model)."""
+    from sba.core.detect import ml
+
+    return ml.predict(det, ml.load_model())
+
+
 def detail(item: dict, raw: dict | None, fix_rows: list[tuple], dets: list | None) -> dict:
     """The drive-detail body: {drive, track, labels, live_events, detections}. t_s = seconds since the drive's
     started_at (epoch ms; the first fix when started_at is missing)."""
@@ -265,5 +272,6 @@ def detail(item: dict, raw: dict | None, fix_rows: list[tuple], dets: list | Non
         ft = x.get("features") or {}
         det_out.append({"t_s": ts(t), "class": x.get("class"), "lat": lat, "lon": lon,
                         "jolt_peak": _num(ft.get("jolt_peak")), "hit_len_m": _num(ft.get("hit_len_m")),
-                        "hf_frac": _num(ft.get("hf_frac"))})
+                        "hf_frac": _num(ft.get("hf_frac")),
+                        "ml_p": _num(x["ml_p"]) if "ml_p" in x else ml_p_of(x)})
     return {"drive": summary(item), "track": track, "labels": labels, "live_events": live, "detections": det_out}

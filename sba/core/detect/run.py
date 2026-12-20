@@ -1,4 +1,5 @@
-"""The detector's one entry point (SPEC §8, Tier 1: levels 0 and 1). Pure: no I/O, no clock."""
+"""The detector's one entry point (SPEC §8, Tier 1: levels 0 and 1). Pure: no I/O, no clock (the one exception: the
+small ML side model, sba/params/ml_model.json, is read once per process by ml.load_model; it never changes a class)."""
 from __future__ import annotations
 
 import numpy as np
@@ -6,7 +7,7 @@ import numpy as np
 from . import classify as cls_mod
 from . import events as ev_mod
 from . import features as feat_mod
-from . import filters, masks, orient
+from . import filters, masks, ml, orient
 from .clocks import fit_clock
 from .resample import assemble, gps_on_grid, resample_imu
 
@@ -118,8 +119,10 @@ def detect_drive(drive: dict, chunks: list[dict], params: dict) -> tuple[dict, d
             "detector_version": p.get("detector_version") or "git:unknown",
             "params_hash": p.get("params_hash"), "provenance": drive.get("provenance", "real"),
         })
+    model = p["_ml_model"] if "_ml_model" in p else ml.load_model()
     for n, d in enumerate(dets):
         d["det_id"] = f"{drive_id}:{n}"
+        d["ml_p"] = ml.predict(d, model)  # side score (results/ml-2026-12-20); the breaker rule above stays the gate
 
     # track.json (CONTRACTS §3): seg_break_before = a segment break between the previous fix and this one
     fixes = gg.fixes
