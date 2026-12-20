@@ -391,3 +391,10 @@ provenance, generated_at, as_of_ms} | null, "evaluation": <ml_model.json "evalua
   precision/recall/F1 and MAIN false alarms per km (results/ml-2026-12-20/RESULTS.md). Optional `gbt` arm (same shape):
   gradient-boosted trees evaluated offline only, not run in the pipeline.
 - Web: `/metrics` (both logins, linked from both Homes).
+
+## 17. Crash alert **ADDED** (2026-12-20)
+`POST /v1/alerts` (any login: `Authorization: Bearer <token>`), body = the crash screen's `AlertBody`
+(`kind, t_epoch_ms, lat, lon, speed_kmh, peak_g, reasons`), at most 4096 bytes → `201 {"alert_id","stored":true,"notified":[]}`
+| `401 auth_required` | `400 bad_alert` (lat/lon out of range) | `413 too_large`. Stored as `derived/alerts/<UTC day>/<alert_id>.json`
+in the private bucket with the user and the receive time. Nobody is notified yet (no SMS, email or contacts); `notified` stays empty.
+Implemented in `sba/api/routes.py` (`post_alert`); the web app sends it from `web/src/lib/crashsession.ts` with the login token.

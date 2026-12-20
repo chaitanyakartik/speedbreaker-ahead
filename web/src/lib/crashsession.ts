@@ -1,8 +1,9 @@
 // Browser wiring for crash detection (crash.ts is the pure part), like livesession.ts.
 // enable(vehicle) subscribes to the page-wide motion listener; a CrashEvent starts a 30 s countdown with speech and
-// vibration. imOk() cancels; expiry or sendNow() makes one best-effort POST /v1/alerts (which may 404: the result is
+// vibration. imOk() cancels; expiry or sendNow() makes one best-effort POST /v1/alerts (stored server-side, nobody notified yet: the result is
 // recorded, never thrown). If a drive is recording, crash_detected / crash_ok / crash_alerted go to its client log and a
 // `crash` marker is added. All browser APIs sit behind CrashDeps so the state machine is testable in node.
+import { authHeader } from './auth';
 import { useEffect, useState } from 'preact/hooks';
 import { onMotionSample } from './sensors';
 import { getStatus } from './status';
@@ -209,7 +210,7 @@ export const browserDeps: CrashDeps = {
   stopSpeech() { try { if (typeof window !== 'undefined') window.speechSynthesis?.cancel(); } catch { /* none */ } },
   vibrate(p) { try { if (typeof navigator !== 'undefined') navigator.vibrate?.(p); } catch { /* iOS has none */ } },
   async post(body) {
-    const r = await apiFetch('/v1/alerts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const r = await apiFetch('/v1/alerts', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeader() }, body: JSON.stringify(body) });
     return { ok: r.ok, status: r.status };
   },
   position() { const l = gpsState.last; return l ? { lat: l.lat, lon: l.lon } : null; },

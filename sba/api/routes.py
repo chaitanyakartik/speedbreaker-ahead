@@ -777,6 +777,39 @@ def plan_route(ports, headers, body, **_):
 ROUTES += [("POST", re.compile(r"^/v1/route$"), plan_route)]
 
 
+# ---------------- Crash alert: POST /v1/alerts (docs/CONTRACTS.md §17). ------------------------------------------------
+ALERT_MAX_BYTES = 4096
+
+
+def post_alert(ports, headers, body, **_):
+    """Store one crash alert (the countdown expired or the driver pressed Send now). Any login; nobody is notified yet."""
+    _require_login(headers)
+    if len(body or b"") > ALERT_MAX_BYTES:
+        raise ApiError(413, "too_large", f"alert body over {ALERT_MAX_BYTES} bytes")
+    a = _body_json(body)
+
+    def num(k):
+        v = a.get(k)
+        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+    lat, lon = num("lat"), num("lon")
+    if (lat is not None and not -90 <= lat <= 90) or (lon is not None and not -180 <= lon <= 180):
+        raise ApiError(400, "bad_alert", "lat/lon out of range")
+    now = _now_ms()
+    from sba.core.ulid import new_ulid
+    alert_id = new_ulid(now)
+    rec = {"alert_id": alert_id, "received_ms": now, "user": _token_user(headers),
+           "kind": str(a.get("kind") or "unknown")[:32], "t_epoch_ms": num("t_epoch_ms"),
+           "lat": lat, "lon": lon, "speed_kmh": num("speed_kmh"), "peak_g": num("peak_g"),
+           "reasons": [str(r)[:64] for r in (a.get("reasons") or [])][:10]}
+    day = time.strftime("%Y-%m-%d", time.gmtime(now / 1000))
+    ports.storage.put_bytes(f"derived/alerts/{day}/{alert_id}.json", json.dumps(rec).encode(), "application/json")
+    return _json(201, {"alert_id": alert_id, "stored": True, "notified": []})
+
+
+ROUTES += [("POST", re.compile(r"^/v1/alerts$"), post_alert)]
+
+
 def handle(method: str, path: str, query: dict | None = None, headers: dict | None = None, body: bytes = b"",
            ports=None):
     method = method.upper()
