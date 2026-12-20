@@ -29,3 +29,17 @@ score. The map's breaker rule stays the gate; the model only adds `ml_p` to each
 - Final shipped model: lambda by LODO over all 4 drives (the inner procedure above), fit + threshold on all 4 drives
   -> sba/params/ml_model.json with both LODO blocks. Its in-sample numbers are reported as in-sample.
 - Numbers are reported whatever they are, model worse than the rule included.
+
+## Addendum: gradient-boosted trees (fixed 2026-12-20, before fitting the GBT; the LR protocol above is unchanged)
+
+- Model: sklearn `GradientBoostingClassifier` (training time only, `uv run --with scikit-learn`; not a runtime
+  dependency, no pipeline inference: evaluated offline only). `random_state=0`, other settings sklearn defaults.
+- Same data, same candidates, same features (raw `feature_vector`, no standardisation needed), same labels
+  (the same tap matching), same outer LODO folds, scored by the same calibrate.py `score`. Script: `fit_gbt.py`.
+- Grid: n_estimators in {50, 100} x max_depth in {1, 2}, learning_rate 0.1. Threshold grid 0.05..0.95 as above.
+- Threshold: chosen on the training drives only, same rule as the LR (pooled MAIN F1, ties -> higher threshold).
+- Grid choice: inside the training drives only, the inner leave-one-drive-out used for the LR's lambda (fit + threshold
+  on inner-train, score inner-held-out, best pooled inner MAIN F1). Ties -> the simpler setting (smaller max_depth,
+  then fewer trees), the analogue of the LR's "larger lambda".
+- Reported: pooled LODO MAIN and ALL TP/FP/FN, precision, recall, F1, MAIN FP/km, whatever they are. Added as a
+  "gbt" entry in ml_model.json's evaluation block; the shipped LR model is not refitted or changed.
