@@ -41,7 +41,7 @@ into Lambda by `sba/lambdas.py` and `infra/stacks/compute_stack.py`. Steps pass 
 8. **Classify** (`classify.py`). The calibrated map rule: **breaker if hit_len_m >= 0.8 m, hf_frac < 0.25 and
    jolt_peak >= 2.5 m/s^2** (`sba/params/default.json`; how it was chosen:
    [results/calibration-2026-12-19/RESULTS.md](../results/calibration-2026-12-19/RESULTS.md)). Everything else is a
-   bump, a rough stretch or a rumble strip. Potholes are not separated yet.
+   bump, a rough stretch or a rumble strip. The offline detector has no pothole class yet.
 9. **Model score.** A small logistic-regression model also scores every bump (`ml_p`, `sba/core/detect/ml.py`). It does not gate the map; its
    held-out numbers are in [results/ml-2026-12-20/RESULTS.md](../results/ml-2026-12-20/RESULTS.md).
 
@@ -54,8 +54,8 @@ into Lambda by `sba/lambdas.py` and `infra/stacks/compute_stack.py`. Steps pass 
 - Severity and advised speed come from a table over the passes (`sba/core/severity/table.py`, SPEC §11).
 
 ## 6. Pack
-`sba/core/pack.py` writes one JSON "pack" of the warnable breakers (confirmed, unconfirmed, fading) with position,
-heading and severity. It is stored in S3 and served at `/packs/blr/latest.json`. Phones cache it, so warnings work
+`sba/core/pack.py` writes one JSON "pack" of every active hazard that is not retired, with its trust state, position,
+heading and severity; the phone decides from the state how to warn. It is stored in S3 and served at `/packs/blr/latest.json`. Phones cache it, so warnings work
 offline (`web/src/lib/pack.ts`).
 
 ## 7. Warning engine (phone)
@@ -71,7 +71,8 @@ offline (`web/src/lib/pack.ts`).
 `web/src/lib/live.ts` runs a causal copy of the detector while you drive (the Live map). It calibrates on 10-20 s of
 flat road, triggers with a one-pole high-pass, and when an event closes computes `hf_frac` the offline way (buffered raw,
 resampled to 50 Hz, zero-phase 0.5-20 Hz). Its thresholds are the older rule (hit_len >= 1.0 m, hf < 0.25, no jolt
-cut), so it raises more false alarms than the map. The offline pipeline stays the record.
+cut), so it raises more false alarms than the map. It also labels sharp jolts "pothole?" (hf_frac >= 0.35, an
+untested guess from one drive); these never reach the shared map. The offline pipeline stays the record.
 Why the live hf was fixed: [results/live-fix-2026-12-19/](../results/live-fix-2026-12-19/RESULTS.md).
 
 ## 9. Other features

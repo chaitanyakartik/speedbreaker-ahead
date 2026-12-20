@@ -5,9 +5,10 @@ warning before the breaker is visible, at night or in fog.**
 
 ## The problem
 Indian roads have many speed breakers that are unpainted, unsigned and hard to see in the dark. Winter mornings are
-dark and can bring pre-dawn fog, so a driver often sees a breaker only when the car hits it. Map apps that warn about
-speed bumps do it from map data, not by sensing the road
-(see [docs/PRIOR-ART-COMPARISON.md](docs/PRIOR-ART-COMPARISON.md) and [docs/SPEC.md](docs/SPEC.md) §2).
+dark and can bring pre-dawn fog, so a driver often sees a breaker only when the car hits it. Navigation apps such as
+Waze warn about speed bumps from map data, not by sensing the road; phone-sensing systems exist in research and on
+some scooters, and how this one differs is in [docs/PRIOR-ART-COMPARISON.md](docs/PRIOR-ART-COMPARISON.md) and
+[docs/SPEC.md](docs/SPEC.md) §2.3.
 
 ## What it does
 - **Warns ahead.** On a road where breakers are on the map, the phone speaks "speed breaker ahead" at 100, 150, 200 or 300 m,
@@ -65,7 +66,7 @@ We hand-labelled 4 drives (a passenger tapped at each breaker). We tuned the map
 | Breakers found | **9 of 10** | [calibration RESULTS](results/calibration-2026-12-19/RESULTS.md) |
 | Alerts that were real breakers | **9 of 11** | same |
 | False alarms | **0.31 per km** (2 in 6.5 km) | same |
-| Old rule on the 3 drives it was not tuned on | 8 false alarms in 4.0 km (2.0 per km) | same |
+| Same 3 car drives, old rule vs tuned rule | old: 8 false alarms in 4.0 km (2.0 per km, F1 0.57); tuned: 2 (0.5 per km, F1 0.80) | same |
 
 **Limits, plainly:**
 - Only 10 main-road breakers were in the test. One breaker more or less moves the recall by 10 points.
@@ -73,7 +74,9 @@ We hand-labelled 4 drives (a passenger tapped at each breaker). We tuned the map
 - The live detector on the phone is less tuned than the map rule. Replayed on the same drives it raised 5 false alarms
   against the map rule's 2, and on the one drive not used to build it, it caught 0 of 1
   ([calibration RESULTS](results/calibration-2026-12-19/RESULTS.md), [live-fix RESULTS](results/live-fix-2026-12-19/RESULTS.md)).
-- **Potholes cannot be told apart from other bumps yet.** The app does not claim to detect potholes.
+- **Potholes cannot be told apart from other bumps yet.** The shared map and the warnings carry breakers only. The Live
+  map does mark sharp jolts as "pothole?", but that cut is a guess from one drive and has not been tested
+  (`LIVE_POTHOLE_MIN_HF` in [web/src/lib/live.ts](web/src/lib/live.ts)).
 - A small logistic-regression model also scores every bump. The calibrated rule, not the model, decides what goes on the
   map. Its held-out numbers: [results/ml-2026-12-20/RESULTS.md](results/ml-2026-12-20/RESULTS.md).
 
