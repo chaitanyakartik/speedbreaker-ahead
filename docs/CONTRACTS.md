@@ -388,5 +388,6 @@ provenance, generated_at, as_of_ms} | null, "evaluation": <ml_model.json "evalua
   (`?now=<epoch ms>` overrides the clock; a hazard without s/tl uses its build-time `st`). `breakers_by_state` = those
   states, `as_of_ms` = the time used, `breakers_all` = every pack breaker; null without a pack.
 - `evaluation` = leave-one-drive-out on the 4 labelled drives, rule vs ML model, MAIN (>= 20 km/h) and ALL counts,
-  precision/recall/F1 and MAIN false alarms per km (results/ml-2026-12-20/RESULTS.md).
+  precision/recall/F1 and MAIN false alarms per km (results/ml-2026-12-20/RESULTS.md). Optional `gbt` arm (same shape):
+  gradient-boosted trees evaluated offline only, not run in the pipeline.
 - Web: `/metrics` (both logins, linked from both Homes).

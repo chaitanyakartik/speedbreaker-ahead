@@ -90,6 +90,29 @@
     "f1": 0.4
    }
   },
-  "source": "results/ml-2026-12-20"
+  "source": "results/ml-2026-12-20",
+  "gbt": {
+   "name": "Gradient-boosted trees",
+   "MAIN": {
+    "tp": 7,
+    "fp": 2,
+    "fn": 3,
+    "fp_pothole_tap": 1,
+    "precision": 0.7778,
+    "recall": 0.7,
+    "f1": 0.7368,
+    "fp_per_km": 0.306
+   },
+   "ALL": {
+    "tp": 9,
+    "fp": 9,
+    "fn": 9,
+    "fp_pothole_tap": 3,
+    "precision": 0.5,
+    "recall": 0.5,
+    "f1": 0.5
+   },
+   "note": "evaluated offline (sklearn GradientBoostingClassifier, results/ml-2026-12-20/fit_gbt.py); not used in the pipeline"
+  }
  }
 }
