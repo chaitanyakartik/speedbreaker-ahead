@@ -42,7 +42,7 @@ into Lambda by `sba/lambdas.py` and `infra/stacks/compute_stack.py`. Steps pass 
    jolt_peak >= 2.5 m/s^2** (`sba/params/default.json`; how it was chosen:
    [results/calibration-2026-12-19/RESULTS.md](../results/calibration-2026-12-19/RESULTS.md)). Everything else is a
    bump, a rough stretch or a rumble strip. Potholes are not separated yet.
-9. **Model score.** A small logistic-regression model also scores every bump (`ml_p`). It does not gate the map; its
+9. **Model score.** A small logistic-regression model also scores every bump (`ml_p`, `sba/core/detect/ml.py`). It does not gate the map; its
    held-out numbers are in [results/ml-2026-12-20/RESULTS.md](../results/ml-2026-12-20/RESULTS.md).
 
 ## 5. Merge across drives and confirmation

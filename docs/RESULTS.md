@@ -12,7 +12,8 @@ samples are small: read each folder's caveats before quoting a number.
 | [bus-class](../results/bus-class/wheelbase-from-signal.md) | Can a bus's wheelbase be measured from its own drive, and does the rule work for a bus? | Lag analysis and autocorrelation on the bus drive's IMU; re-run of the detector as `bus` (`label-match-bus.txt` vs `label-match-car.txt`) | Wheelbase **not measurable** from this drive (body bounce at ~1.2 Hz hides the second axle); default 5.5 m from published sources (`docs/evidence/bus-wheelbase-sources.md`). As bus, the offline rule flags the same breakers as car | One bus drive, phone on a seat, in-sample |
 | [navigate](../results/navigate/) | What does Navigate look like? | Screenshots of the three app looks | Screens only, no accuracy claim | Road quality on these screens is SIMULATED |
 | [user-admin-views](../results/user-admin-views/) | What do the user and admin views look like? | Screenshots | Screens only | - |
-| [ml-2026-12-20](../results/ml-2026-12-20/RESULTS.md) | Does a small logistic-regression model on the detector's features beat the rule on held-out drives? | See that folder | See that folder | The rule, not the model, gates the map |
+| [ml-2026-12-20](../results/ml-2026-12-20/RESULTS.md) | How well does the small logistic-regression bump score (`ml_p`) do on held-out drives? | See that folder | See that folder | The rule, not the model, gates the map |
 
-`make prove` re-runs the accuracy proof on the real labelled test drives only; `make prove-sim` is a SIMULATED plumbing
+`make prove` re-runs the accuracy proof on real labelled drives (the raw drives are not in the repo, so a fresh clone
+prints "no labelled real test drives yet"; the saved outputs and scripts are in each folder above); `make prove-sim` is a SIMULATED plumbing
 check and is never quoted as accuracy.

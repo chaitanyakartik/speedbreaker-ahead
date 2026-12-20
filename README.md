@@ -4,9 +4,9 @@
 warning before the breaker is visible, at night or in fog.**
 
 ## The problem
-Indian roads have many speed breakers that are unpainted, unsigned and invisible in the dark. Bengaluru's winter
-mornings are dark until after 6:30 and bring pre-dawn fog, so a driver often sees a breaker only when the car hits it.
-Map apps mostly don't show breakers, and where they do, the data is typed in by hand rather than sensed
+Indian roads have many speed breakers that are unpainted, unsigned and hard to see in the dark. Winter mornings are
+dark and can bring pre-dawn fog, so a driver often sees a breaker only when the car hits it. Map apps that warn about
+speed bumps do it from map data, not by sensing the road
 (see [docs/PRIOR-ART-COMPARISON.md](docs/PRIOR-ART-COMPARISON.md) and [docs/SPEC.md](docs/SPEC.md) §2).
 
 ## What it does
@@ -85,7 +85,8 @@ No AWS account needed. The same code runs behind local adapters.
 make setup        # uv + Python 3.12, npm ci in web/
 cp .env.example .env
 make test         # unit + contract tests, no network, no AWS
-make prove        # accuracy on real labelled test drives only
+make prove        # accuracy on real labelled drives; the raw drives are not in the repo, so a fresh clone prints
+                  # "no labelled real test drives yet" (the saved results are in results/)
 make preview      # the built app + local API
 ```
 `make help` lists every target.
