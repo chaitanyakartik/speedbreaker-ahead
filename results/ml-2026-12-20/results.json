@@ -1,0 +1,307 @@
+{
+ "protocol": "PROTOCOL.md",
+ "candidates": 198,
+ "breaker_labelled_candidates": 14,
+ "rule_folds": [
+  {
+   "test": "01MA4MR9ZJW8WVYA7GN37P348P",
+   "rule": {
+    "L": 0.8,
+    "Hc": 0.25,
+    "J": 2.5
+   },
+   "MAIN": {
+    "tp": 3,
+    "fp": 0,
+    "fn": 0
+   }
+  },
+  {
+   "test": "01MA703T6NBNW06103XQEK87DT",
+   "rule": {
+    "L": 0.8,
+    "Hc": 0.25,
+    "J": 2.5
+   },
+   "MAIN": {
+    "tp": 0,
+    "fp": 0,
+    "fn": 0
+   }
+  },
+  {
+   "test": "01MA718YETNJ2XJTDP5GCSD9MW",
+   "rule": {
+    "L": 0.8,
+    "Hc": 0.25,
+    "J": 2.5
+   },
+   "MAIN": {
+    "tp": 6,
+    "fp": 2,
+    "fn": 0
+   }
+  },
+  {
+   "test": "01MA72TV0KG7Y7EEW5W3YJVQMQ",
+   "rule": {
+    "L": 1.2,
+    "Hc": 0.25,
+    "J": 3
+   },
+   "MAIN": {
+    "tp": 0,
+    "fp": 0,
+    "fn": 1
+   }
+  }
+ ],
+ "model_folds": [
+  {
+   "test": "01MA4MR9ZJW8WVYA7GN37P348P",
+   "l2": 1.0,
+   "threshold": 0.1,
+   "inner_main_f1_by_l2": [
+    [
+     0.0,
+     0.01
+    ],
+    [
+     0.0,
+     0.03
+    ],
+    [
+     0.0,
+     0.1
+    ],
+    [
+     0.0,
+     0.3
+    ],
+    [
+     0.0,
+     1.0
+    ]
+   ],
+   "MAIN": {
+    "tp": 2,
+    "fp": 0,
+    "fn": 1
+   },
+   "ALL": {
+    "tp": 4,
+    "fp": 0,
+    "fn": 3
+   }
+  },
+  {
+   "test": "01MA703T6NBNW06103XQEK87DT",
+   "l2": 0.3,
+   "threshold": 0.2,
+   "inner_main_f1_by_l2": [
+    [
+     0.8181818181818182,
+     0.01
+    ],
+    [
+     0.8181818181818182,
+     0.03
+    ],
+    [
+     0.9473684210526315,
+     0.1
+    ],
+    [
+     0.9473684210526315,
+     0.3
+    ],
+    [
+     0.8571428571428571,
+     1.0
+    ]
+   ],
+   "MAIN": {
+    "tp": 0,
+    "fp": 0,
+    "fn": 0
+   },
+   "ALL": {
+    "tp": 0,
+    "fp": 2,
+    "fn": 4
+   }
+  },
+  {
+   "test": "01MA718YETNJ2XJTDP5GCSD9MW",
+   "l2": 1.0,
+   "threshold": 0.15,
+   "inner_main_f1_by_l2": [
+    [
+     0.0,
+     0.01
+    ],
+    [
+     0.0,
+     0.03
+    ],
+    [
+     0.0,
+     0.1
+    ],
+    [
+     0.0,
+     0.3
+    ],
+    [
+     0.0,
+     1.0
+    ]
+   ],
+   "MAIN": {
+    "tp": 1,
+    "fp": 0,
+    "fn": 5
+   },
+   "ALL": {
+    "tp": 1,
+    "fp": 0,
+    "fn": 5
+   }
+  },
+  {
+   "test": "01MA72TV0KG7Y7EEW5W3YJVQMQ",
+   "l2": 0.03,
+   "threshold": 0.3,
+   "inner_main_f1_by_l2": [
+    [
+     0.9473684210526315,
+     0.01
+    ],
+    [
+     0.9473684210526315,
+     0.03
+    ],
+    [
+     0.8888888888888888,
+     0.1
+    ],
+    [
+     0.8888888888888888,
+     0.3
+    ],
+    [
+     0.8181818181818182,
+     1.0
+    ]
+   ],
+   "MAIN": {
+    "tp": 0,
+    "fp": 0,
+    "fn": 1
+   },
+   "ALL": {
+    "tp": 0,
+    "fp": 0,
+    "fn": 1
+   }
+  }
+ ],
+ "evaluation": {
+  "method": "leave-one-drive-out on 4 labelled drives (fit on 3, score the 4th, pooled); MAIN = >= 20 km/h",
+  "drives": 4,
+  "main_breakers": 10,
+  "main_km": 6.54,
+  "rule": {
+   "name": "breaker rule (hit length, smoothness, jolt)",
+   "MAIN": {
+    "tp": 9,
+    "fp": 2,
+    "fn": 1,
+    "fp_pothole_tap": 1,
+    "precision": 0.8182,
+    "recall": 0.9,
+    "f1": 0.8571,
+    "fp_per_km": 0.306
+   },
+   "ALL": {
+    "tp": 12,
+    "fp": 9,
+    "fn": 6,
+    "fp_pothole_tap": 4,
+    "precision": 0.5714,
+    "recall": 0.6667,
+    "f1": 0.6154
+   }
+  },
+  "model": {
+   "name": "ML model (logistic regression)",
+   "MAIN": {
+    "tp": 3,
+    "fp": 0,
+    "fn": 7,
+    "fp_pothole_tap": 0,
+    "precision": 1.0,
+    "recall": 0.3,
+    "f1": 0.4615,
+    "fp_per_km": 0.0
+   },
+   "ALL": {
+    "tp": 5,
+    "fp": 2,
+    "fn": 13,
+    "fp_pothole_tap": 2,
+    "precision": 0.7143,
+    "recall": 0.2778,
+    "f1": 0.4
+   }
+  },
+  "source": "results/ml-2026-12-20"
+ },
+ "final": {
+  "l2": 0.1,
+  "inner_main_f1_by_l2": [
+   [
+    0.6666666666666666,
+    0.01
+   ],
+   [
+    0.9473684210526315,
+    0.03
+   ],
+   [
+    0.9473684210526315,
+    0.1
+   ],
+   [
+    0.8,
+    0.3
+   ],
+   [
+    0.46153846153846156,
+    1.0
+   ]
+  ],
+  "threshold": 0.2,
+  "in_sample": {
+   "MAIN": {
+    "tp": 9,
+    "fp": 1,
+    "fn": 1,
+    "fp_pothole_tap": 1,
+    "precision": 0.9,
+    "recall": 0.9,
+    "f1": 0.9,
+    "fp_per_km": 0.153
+   },
+   "ALL": {
+    "tp": 12,
+    "fp": 4,
+    "fn": 6,
+    "fp_pothole_tap": 3,
+    "precision": 0.75,
+    "recall": 0.6667,
+    "f1": 0.7059
+   }
+  }
+ }
+}
