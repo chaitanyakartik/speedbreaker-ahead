@@ -116,3 +116,7 @@ and what was caught and fixed is in [CONTRIBUTIONS.md](CONTRIBUTIONS.md).
 ## Credits
 Third-party code, fonts and data with their licences: [THIRD_PARTY.md](THIRD_PARTY.md). Map data © OpenStreetMap
 contributors (ODbL). Prior art: [docs/PRIOR-ART-COMPARISON.md](docs/PRIOR-ART-COMPARISON.md).
+
+## License
+
+MIT, see [LICENSE](LICENSE).
