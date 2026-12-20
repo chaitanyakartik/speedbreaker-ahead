@@ -81,6 +81,7 @@ class ComputeStack(Stack):
                             managed_policies=[iam.ManagedPolicy.from_aws_managed_policy_name(
                                 "service-role/AWSLambdaBasicExecutionRole")])
         stateful.raw_bucket.grant_put(api_role, "raw/*")
+        stateful.raw_bucket.grant_put(api_role, "derived/alerts/*")  # POST /v1/alerts (CONTRACTS §17)
         # ListBucket on derived/* too: without it S3 answers 403 (not 404) for a missing derived file, and the drive
         # detail of an unprocessed drive would fail instead of falling back to the raw chunks.
         api_role.add_to_policy(iam.PolicyStatement(
