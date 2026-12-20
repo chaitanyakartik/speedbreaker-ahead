@@ -11,6 +11,7 @@ import { deviceId, type Stage } from '../lib/recorder';
 import { subscribeUploads } from '../lib/uploader';
 import { PageHead, statusWord } from './ui';
 import { NavigateCard } from './navigate';
+import { MetricsCard } from './metrics';
 
 const SAFETY_KEY = 'sba.safety.v1';
 const CACHE_KEY = 'sba.drives.cache.v1';
@@ -208,6 +209,7 @@ export function Home() {
         <span class="app-stage__go" aria-hidden="true" />
       </a>
       <NavigateCard />
+      <MetricsCard />
 
       <h2 class="app-h2">Past drives</h2>
       <div class="app-filterlabel">Phone</div>

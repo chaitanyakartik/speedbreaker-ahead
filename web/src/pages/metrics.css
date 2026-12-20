@@ -1,0 +1,44 @@
+/* /metrics (pages/metrics.tsx). Every colour is a --sba-* token of the theme, like pages/app.css. Phone first. */
+.mx .app-h2 { margin-top: 26px; }
+.mx-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.mx-tile { --c: var(--sba-good); display: grid; align-content: start; gap: 4px; min-height: 118px; padding: 14px; border-radius: var(--sba-r-lg);
+  background: var(--sba-surface); border: 1px solid var(--sba-line); }
+.mx-tile[data-testid=metric-km] { --c: var(--sba-you); }
+.mx-tile[data-testid=metric-breakers] { --c: var(--sba-breaker); }
+.mx-tile[data-testid=metric-runs] { --c: var(--sba-info, var(--sba-good)); }
+.mx-tile__k { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--sba-text-2); line-height: 1.2; }
+.mx-tile__v { display: flex; align-items: baseline; gap: 6px; color: var(--c); }
+.mx-tile__v b { font-family: var(--sba-font-num, inherit); font-size: 40px; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.mx-tile__v small { font-size: 15px; font-weight: 700; color: var(--sba-text-2); }
+.mx-tile__note { font-size: 13px; color: var(--sba-text-3); line-height: 1.25; }
+
+.mx-card { background: var(--sba-surface); border: 1px solid var(--sba-line); border-radius: var(--sba-r-lg); padding: 6px 14px 14px; }
+.mx-table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.mx-table th, .mx-table td { padding: 10px 6px; text-align: right; border-bottom: 1px solid var(--sba-line); vertical-align: middle; }
+.mx-table thead th { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--sba-text-3); line-height: 1.2; }
+.mx-table th:first-child { text-align: left; padding-left: 0; }
+.mx-table tbody th { font-weight: 700; line-height: 1.25; }
+.mx-table td b { font-family: var(--sba-font-num, inherit); font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mx-table tbody tr:first-child td b { color: var(--sba-good); }
+.mx-foot { margin: 12px 0 0; font-size: 13px; color: var(--sba-text-2); line-height: 1.35; }
+
+/* the Home card */
+.app-stage.mx-stage { --c: var(--sba-you); margin-top: 12px; }
+.mx-glyph { display: flex !important; align-items: flex-end; justify-content: center; gap: 5px; padding-bottom: 16px; }
+.mx-glyph i { display: block; width: 8px; border-radius: 2px; background: currentColor; }
+.mx-glyph i:nth-child(1) { height: 14px; opacity: .6; }
+.mx-glyph i:nth-child(2) { height: 24px; opacity: .8; }
+.mx-glyph i:nth-child(3) { height: 32px; }
+
+[data-theme=cockpit] .mx-tile { border-color: color-mix(in srgb, var(--c) 34%, transparent);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--c) 9%, var(--sba-surface)), var(--sba-surface) 65%); }
+[data-theme=cockpit] .mx-tile__v b { font-weight: 600; }
+[data-theme=vivid] .mx-tile, [data-theme=vivid] .mx-card { border-color: transparent; box-shadow: var(--sba-shadow-sm); }
+[data-theme=sign] .mx-tile, [data-theme=sign] .mx-card { border-radius: 8px; }
+[data-theme=sign] .app-stage.mx-stage { background: #0055A4; color: #fff; box-shadow: inset 0 0 0 3px #0055A4, inset 0 0 0 6px #fff; }
+[data-theme=sign] .app-stage.mx-stage .app-stage__ic { color: #fff; }
+
+@media (min-width: 720px) {
+  .app.mx { max-width: 880px; }
+  .mx-tiles { grid-template-columns: repeat(4, 1fr); }
+}

@@ -273,7 +273,7 @@ def test_drive_detail_shape_and_fill(env):
                   "lat": round(12.9 + 70 * 1e-5, 7), "lon": 77.6,
                   "hit_len_m": None, "hf_frac": None}
     assert out["detections"] == [{"t_s": 100.0, "class": "breaker", "lat": 12.901, "lon": 77.6, "jolt_peak": 4.2,
-                                  "hit_len_m": 1.9, "hf_frac": 0.06}]
+                                  "hit_len_m": 1.9, "hf_frac": 0.06, "ml_p": None, "ml_version": None}]
     # legacy fields the phone's uploader reads
     assert out["status"] == "done" and "summary" in out and out["drive_id"] == did
 

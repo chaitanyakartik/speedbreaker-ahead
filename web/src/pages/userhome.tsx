@@ -7,6 +7,7 @@ import { HazardIcon, UiIcon } from '../components/icons';
 import { ThemePicker } from '../components/ThemePicker';
 import { useAuth } from '../lib/auth';
 import { NavigateCard } from './navigate';
+import { MetricsCard } from './metrics';
 
 const SAFETY_KEY = 'sba.safety.v1';
 
@@ -54,6 +55,7 @@ export function UserHome() {
           </a>
         ))}
         <NavigateCard />
+        <MetricsCard />
       </nav>
       <p class="uh-foot"><a class="uh-logout" href="/settings" onClick={(e) => { e.preventDefault(); navigate('/settings'); }} data-testid="home-settings">Settings</a>{' · '}<button type="button" class="uh-logout" onClick={logout} data-testid="home-logout">Log out</button></p>
     </main>

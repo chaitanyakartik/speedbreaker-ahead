@@ -1,0 +1,95 @@
+{
+ "name": "ML model (logistic regression)",
+ "version": "ml-lr-2026-12-20",
+ "created": "2026-12-20",
+ "features": [
+  "hit_len_m",
+  "hf_frac",
+  "jolt_peak",
+  "jolt_rms",
+  "ln_v"
+ ],
+ "means": [
+  1.011369,
+  0.483309,
+  2.530536,
+  0.806572,
+  1.815762
+ ],
+ "scales": [
+  0.516647,
+  0.242889,
+  1.345861,
+  0.321113,
+  0.458731
+ ],
+ "weights": [
+  0.417252,
+  -0.438214,
+  0.291211,
+  0.43521,
+  -0.256739
+ ],
+ "bias": -3.29616,
+ "threshold": 0.2,
+ "l2": 0.1,
+ "ln_v_floor_mps": 2.222222,
+ "trained_on": [
+  "01MA4MR9ZJW8WVYA7GN37P348P",
+  "01MA703T6NBNW06103XQEK87DT",
+  "01MA718YETNJ2XJTDP5GCSD9MW",
+  "01MA72TV0KG7Y7EEW5W3YJVQMQ"
+ ],
+ "note": "Side score only: the breaker rule decides what the map shows. results/ml-2026-12-20.",
+ "evaluation": {
+  "method": "leave-one-drive-out on 4 labelled drives (fit on 3, score the 4th, pooled); MAIN = >= 20 km/h",
+  "drives": 4,
+  "main_breakers": 10,
+  "main_km": 6.54,
+  "rule": {
+   "name": "breaker rule (hit length, smoothness, jolt)",
+   "MAIN": {
+    "tp": 9,
+    "fp": 2,
+    "fn": 1,
+    "fp_pothole_tap": 1,
+    "precision": 0.8182,
+    "recall": 0.9,
+    "f1": 0.8571,
+    "fp_per_km": 0.306
+   },
+   "ALL": {
+    "tp": 12,
+    "fp": 9,
+    "fn": 6,
+    "fp_pothole_tap": 4,
+    "precision": 0.5714,
+    "recall": 0.6667,
+    "f1": 0.6154
+   }
+  },
+  "model": {
+   "name": "ML model (logistic regression)",
+   "MAIN": {
+    "tp": 3,
+    "fp": 0,
+    "fn": 7,
+    "fp_pothole_tap": 0,
+    "precision": 1.0,
+    "recall": 0.3,
+    "f1": 0.4615,
+    "fp_per_km": 0.0
+   },
+   "ALL": {
+    "tp": 5,
+    "fp": 2,
+    "fn": 13,
+    "fp_pothole_tap": 2,
+    "precision": 0.7143,
+    "recall": 0.2778,
+    "f1": 0.4
+   }
+  },
+  "source": "results/ml-2026-12-20"
+ }
+}
