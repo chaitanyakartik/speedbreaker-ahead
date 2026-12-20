@@ -45,7 +45,7 @@ const ROUTES: Record<string, () => preact.JSX.Element> = {
   '/metrics': MetricsPage,   // project numbers + rule vs ML model (docs/CONTRACTS.md §16)
 };
 /** The "user" login (docs/CONTRACTS.md §14) sees only these; any other page (survey, past drives, tools) goes Home. */
-export const USER_PATHS = new Set(['/', '/login', '/live', '/drive', '/roadmap', '/navigate', '/metrics', '/settings']);
+export const USER_PATHS = new Set(['/', '/login', '/live', '/drive', '/demo', '/roadmap', '/navigate', '/metrics', '/settings']);
 export function userMayOpen(path: string): boolean { return USER_PATHS.has(path) && driveIdFromPath(path) == null; }
 /** Older tool pages keep the plain look and the debug pill; the themed stage pages own the whole screen. */
 const PILL_PAGES = new Set(['/check', '/debug', '/drives', '/label', '/demo', '/map']);
@@ -108,7 +108,7 @@ export function App() {
     <>
       <Page />
       <CrashOverlay />
-      {PILL_PAGES.has(path) && <DebugPill />}
+      {PILL_PAGES.has(path) && admin && <DebugPill />}
     </>
   );
 }
