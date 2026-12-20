@@ -105,3 +105,19 @@ def test_route_fills_missing_listing_once_from_the_track(env):
     st, out = call(env, "/v1/metrics", {"x-sba-passcode": "test-pass"})
     assert st == 200 and out["drives"]["km_missing"] == 0 and 1.0 < out["drives"]["km"] < 1.2
     assert isinstance(env.store.get(*drive_key(did)).get("listing"), dict)  # cached on the Drive item
+
+
+def test_breakers_mapped_decay_to_now_like_the_road_map():
+    """Same rule as web/src/lib/trust.ts stateAt + roadmap.ts: s decays from tl with half-life H, then speak/chime."""
+    day = 86_400_000
+    pack = {"thresholds": {"speak": 1.5, "chime": 0.5}, "hazards": [
+        {"id": "a", "t": "breaker", "st": "confirmed", "s": 2.0, "tl": T0, "H": 120.0, "ec": True},
+        {"id": "b", "t": "breaker", "st": "unconfirmed", "s": 1.0, "tl": T0, "H": 120.0, "ec": False},
+        {"id": "c", "t": "breaker", "st": "confirmed", "s": 1.6, "tl": T0, "H": 120.0, "ec": True}]}
+    at_build = MT.compute([], [], pack, None, now_ms=T0)["map"]
+    assert at_build["breakers"] == 3 and at_build["breakers_by_state"] == {"confirmed": 2, "unconfirmed": 1}
+    later = MT.compute([], [], pack, None, now_ms=T0 + 120 * day)["map"]  # one half-life: 1.0, 0.5, 0.8
+    assert later["breakers_by_state"] == {"fading": 2, "unconfirmed": 1} and later["breakers"] == 3
+    much_later = MT.compute([], [], pack, None, now_ms=T0 + 360 * day)["map"]  # 0.25, 0.125, 0.2
+    assert much_later["breakers"] == 0 and much_later["breakers_by_state"] == {"candidate": 3}
+    assert MT.compute([], [], pack, None, now_ms=T0 - day)["map"]["breakers"] == 3  # dt clamped at 0

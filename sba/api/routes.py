@@ -515,7 +515,7 @@ def eval_latest(ports, **_):
 METRICS_FILL_MAX = 25  # a latency guard for one request (design limit, not a measurement)
 
 
-def get_metrics(ports, headers, **_):
+def get_metrics(ports, headers, query=None, **_):
     """Project numbers for the /metrics page (CONTRACTS §16): any login, like POST /v1/route. One scan of Drive items,
     one of Run items, the published pack and the shipped ML model's evaluation block; no workflow API call. The only
     per-drive file reads are the one-time `listing` fills below."""
@@ -531,7 +531,9 @@ def get_metrics(ports, headers, **_):
         drives[i] = _cached_listing(ports, drives[i])
     runs = [it for it in ports.store.scan_prefix("RUN#") if it.get("sk", "META") == "META"]
     pack = _read_json_opt(ports.storage, f"pub/packs/{ports.params['pack']['region']}/latest.json")
-    return _json(200, DV.clean(MT.compute(drives, runs, pack, ML.load_model())))
+    now = _now_from(query or {})
+    return _json(200, DV.clean(MT.compute(drives, runs, pack, ML.load_model(), now_ms=now,
+                                          trust=ports.params.get("trust"))))
 
 
 ROUTES = [

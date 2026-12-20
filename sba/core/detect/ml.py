@@ -47,6 +47,11 @@ def predict(det: dict, model: dict | None) -> float | None:
     return round(predict_vec(x, model), 4)
 
 
+def version_of(model: dict | None) -> str | None:
+    """The model's `version` (stored beside ml_p so values from different fits can be told apart)."""
+    return str(model["version"]) if model and model.get("version") else None
+
+
 @lru_cache(maxsize=1)
 def load_model(path: str | None = None) -> dict | None:
     """The shipped model, or None if the file is missing or unreadable (ml_p is then null; detection is unchanged)."""

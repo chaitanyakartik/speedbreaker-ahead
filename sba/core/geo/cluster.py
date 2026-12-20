@@ -35,7 +35,8 @@ def hazard_id_for(det: dict) -> str:
 def member_of(det: dict) -> dict:
     return {"det_id": det["det_id"], "drive_id": det["drive_id"], "lat": det["lat"], "lon": det["lon"],
             "heading_deg": det["heading_deg"], "class": det["class"], "t_ms": int(det["t_ms"]),
-            "provenance": det.get("provenance", "real"), "ml_p": det.get("ml_p")}
+            "provenance": det.get("provenance", "real"), "ml_p": det.get("ml_p"),
+            "ml_version": det.get("ml_version")}
 
 
 def recompute(hz: dict) -> dict:

@@ -123,6 +123,7 @@ def detect_drive(drive: dict, chunks: list[dict], params: dict) -> tuple[dict, d
     for n, d in enumerate(dets):
         d["det_id"] = f"{drive_id}:{n}"
         d["ml_p"] = ml.predict(d, model)  # side score (results/ml-2026-12-20); the breaker rule above stays the gate
+        d["ml_version"] = ml.version_of(model)  # which ml_model.json made ml_p (params_hash does not cover it)
 
     # track.json (CONTRACTS §3): seg_break_before = a segment break between the previous fix and this one
     fixes = gg.fixes

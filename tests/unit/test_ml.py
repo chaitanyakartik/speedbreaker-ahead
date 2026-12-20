@@ -11,7 +11,7 @@ P["classify"]["breaker_min_jolt_mps2"] = 0.0  # SIMULATED humps are gentler than
 STRAIGHT = [["straight", 400.0]]
 
 MODEL = {"features": list(ml.FEATURES), "means": [1.0, 0.2, 3.0, 1.0, 2.0], "scales": [0.5, 0.1, 1.0, 0.5, 0.5],
-         "weights": [1.0, -1.0, 0.5, 0.0, -0.5], "bias": -1.0, "threshold": 0.2}
+         "weights": [1.0, -1.0, 0.5, 0.0, -0.5], "bias": -1.0, "threshold": 0.2, "version": "test-v1"}
 
 
 def det(hl=1.5, hf=0.1, jp=4.0, jr=1.2, v=math.exp(2.0)):
@@ -60,3 +60,6 @@ def test_run_attaches_ml_p_without_changing_classes():
     assert [d["class"] for d in with_model] == [d["class"] for d in without]
     _, _, shipped = detect_drive(drive, chunks, P)  # the default path loads sba/params/ml_model.json
     assert all("ml_p" in d for d in shipped)
+    assert all(d["ml_version"] == MODEL["version"] for d in with_model)
+    assert all(d["ml_version"] is None for d in without)
+    assert all(d["ml_version"] == ml.load_model()["version"] for d in shipped)

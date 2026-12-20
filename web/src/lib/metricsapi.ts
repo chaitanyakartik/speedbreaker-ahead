@@ -14,7 +14,7 @@ export interface Metrics {
   drives: DriveTotals;
   simulated_drives: DriveTotals;
   pipeline_runs: { succeeded: number; failed: number; running: number; other: number; total: number };
-  map: { breakers: number; breakers_by_state: Record<string, number>; hazards: number; pack_version: string | null; provenance: string | null; generated_at: string | null } | null;
+  map: { breakers: number; breakers_by_state: Record<string, number>; hazards: number; pack_version: string | null; provenance: string | null; generated_at: string | null; as_of_ms?: number | null } | null;
   evaluation: Evaluation | null;
 }
 

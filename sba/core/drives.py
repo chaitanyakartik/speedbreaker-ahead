@@ -221,11 +221,16 @@ def _r(v, nd):
     return None if v is None else round(v, nd)
 
 
-def ml_p_of(det: dict):
-    """ml_p for a detection stored before run.py wrote it (computed from its stored features; null without a model)."""
+def ml_of(det: dict) -> tuple:
+    """(ml_p, ml_version) for one stored detection: as stored, or for a detection stored before run.py wrote ml_p,
+    computed now from its stored features with the shipped model (both null without a model or with a null feature)."""
+    if "ml_p" in det:
+        return _num(det["ml_p"]), det.get("ml_version")
     from sba.core.detect import ml
 
-    return ml.predict(det, ml.load_model())
+    model = ml.load_model()
+    p = ml.predict(det, model)
+    return p, (ml.version_of(model) if p is not None else None)
 
 
 def detail(item: dict, raw: dict | None, fix_rows: list[tuple], dets: list | None) -> dict:
@@ -270,8 +275,9 @@ def detail(item: dict, raw: dict | None, fix_rows: list[tuple], dets: list | Non
         t = _num(x.get("t_ms"))
         lat, lon = placed(t, x.get("lat"), x.get("lon"))
         ft = x.get("features") or {}
+        mp, mv = ml_of(x)
         det_out.append({"t_s": ts(t), "class": x.get("class"), "lat": lat, "lon": lon,
                         "jolt_peak": _num(ft.get("jolt_peak")), "hit_len_m": _num(ft.get("hit_len_m")),
                         "hf_frac": _num(ft.get("hf_frac")),
-                        "ml_p": _num(x["ml_p"]) if "ml_p" in x else ml_p_of(x)})
+                        "ml_p": mp, "ml_version": mv})
     return {"drive": summary(item), "track": track, "labels": labels, "live_events": live, "detections": det_out}

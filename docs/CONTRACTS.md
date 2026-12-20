@@ -364,22 +364,29 @@ every detection: a logistic regression on `hit_len_m`, `hf_frac`, `jolt_peak`, `
 (`sba/core/detect/ml.py`, weights in `sba/params/ml_model.json`, fitted by `results/ml-2026-12-20/fit_ml.py`). It never
 changes `class`: the breaker rule stays the gate for the map, the pack and the warner. `GET /v1/drives/{id}` returns it
 on each `detections` entry (computed from the stored features for drives processed before it existed), and hazard
-`members` carry it (null for members merged before).
+`members` carry it (null for members merged before). Each detection (and each `GET /v1/drives/{id}` `detections`
+entry and hazard member) also carries `ml_version` = the `version` of the `ml_model.json` that made its `ml_p` (null when
+`ml_p` is null), because `detector_version` / `params_hash` do not cover the model file: after a refit, old and new
+values can be told apart.
 
 **`GET /v1/metrics`** (any login, as `POST /v1/route`: a user or admin Bearer token, or the write passcode; else 401) →
 `{"drives": {drives, drives_processed, drives_failed, km, km_missing, hours}, "simulated_drives": <same shape>,
 "pipeline_runs": {succeeded, failed, running, other, total}, "map": {breakers, breakers_all, breakers_by_state, hazards, pack_version,
-provenance, generated_at} | null, "evaluation": <ml_model.json "evaluation"> + {model_version, trained_on, created} | null,
+provenance, generated_at, as_of_ms} | null, "evaluation": <ml_model.json "evaluation"> + {model_version, trained_on, created} | null,
 "sources": {...}}`.
 - Real drives only in `drives`; provenance other than `real` (or `simulated: true`) goes to `simulated_drives`.
 - `km` = sum of the Drive items' `listing.km` over processed drives. A processed drive with no `listing` yet gets it
-  filled from `derived/` once and cached, as on `GET /v1/drives` (at most 25 per call); any still without a km (no
+  filled from `derived/` once and cached, as on `GET /v1/drives` (at most 25 per call). This cache write also happens on a user-role GET (unlike `GET /v1/drives`, which is admin-only):
+  it only stores the km derived from the drive's own track, is idempotent, and is what keeps the user page's km whole; any still without a km (no
   `listing`, or fewer than two accepted GPS fixes) count in
   `km_missing`. `hours` = sum of (ended_at − started_at) over drives with both.
 - `pipeline_runs` = the stored Run items (`RUN#…`) by `status` (SUCCEEDED; FAILED/TIMED_OUT/ABORTED = failed;
   RUNNING); the workflow API is never called.
-- `map` = the published `pub/packs/<region>/latest.json`: `breakers` = hazards with `t == "breaker"` whose build-time
-  `st` is not candidate/retired (what the Road map shows), `breakers_all` = every pack breaker; null without a pack.
+- `map` = the published `pub/packs/<region>/latest.json`: `breakers` = hazards with `t == "breaker"` whose state at
+  request time is confirmed, unconfirmed or fading (what the Road map shows): recomputed from the pack's (s, tl, H, ec)
+  with decay and the pack `thresholds`, as web `trust.ts` `stateAt`, so the count follows the Road map as the pack ages
+  (`?now=<epoch ms>` overrides the clock; a hazard without s/tl uses its build-time `st`). `breakers_by_state` = those
+  states, `as_of_ms` = the time used, `breakers_all` = every pack breaker; null without a pack.
 - `evaluation` = leave-one-drive-out on the 4 labelled drives, rule vs ML model, MAIN (>= 20 km/h) and ALL counts,
   precision/recall/F1 and MAIN false alarms per km (results/ml-2026-12-20/RESULTS.md).
 - Web: `/metrics` (both logins, linked from both Homes).
