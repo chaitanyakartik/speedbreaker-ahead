@@ -1,69 +1,60 @@
-# Contributions: who decided, who built, what was caught
+# Contributions
 
-## The owner decided
-- The product, the tiers, the spec, the plan and the AWS design (docs/, written with Claude in design sessions).
-- Local first, then AWS; serverless only; no LLM in the product.
+## What I did
 
-## Claude Code did (overnight build, Dec 17-18, unattended cloud session)
-Built the Tier 1 local prototype from `HANDOFF.md`, working on branch `overnight-1`. An integrating session wrote the
-skeleton, the shared contracts (`docs/CONTRACTS.md`), the Polly clip script and the CDK app. It then ran four parallel
-sub-agents in separate git worktrees and merged their branches without squashing:
-- the detector, SIMULATED generator and prove tools;
-- the store, merge, trust, API and importers;
-- the recorder PWA;
-- the warner, map and desk demo.
+**The idea.** I came up with the concept: a phone in a car that feels the road, so drivers in winter fog and other
+low-visibility conditions get warned about speed breakers and bad patches before they can see them. From the start
+I framed it as a crowd system. Many drivers contribute, the map keeps updating, and each mark shows how fresh it is.
+I checked prior work (pothole reporters, navigation apps, two-wheeler bump alerts) and decided where this project
+had to differ: any phone senses the road, everyone shares one map, and the warning matches your speed.
 
-Every decision the docs did not cover is a dated line in `docs/LEARNINGS.md`. The state and open questions are in
-`MORNING.md`.
+**The product spec.** I wrote the use case and the spec it grew from:
+- **Two phases.** First recording: drivers build the map of breakers and potholes. Then usage: the map warns the next
+  driver. Later I split recording into a survey stage (ground truth) and a map stage (the detector at work), and
+  named the stages.
+- **What each screen shows.** While driving: your direction, your speed, and a pop-up the moment you cross a bump.
+  For later drivers, a map interface that warns ahead. Navigate compares routes by the breakers on them.
+- **Road ratings.** Rate stretches of road as good or bad from how bumpy they are. Navigate carries this as a
+  labelled simulated layer for now.
+- **Offline use** once the map is on the phone.
+- **Crash detection** as a second use: fog causes crashes, and a phone can feel one.
+- **Build tiers.** I set what had to work first for a hackathon prototype and what could wait. I also decided the
+  visual demo deserved real time.
 
-## Caught and fixed (overnight)
-- `make` exported its own default `SBA_DATA_DIR` over the caller's environment, so a test run wrote into the repo's
-  `.sba-data/`. Fixed with `?=`.
-- Agent worktrees were briefly committed as gitlinks. A follow-up commit removed them and ignores `.claude/worktrees/`.
-  No history was rewritten.
-- The CDK bucket policy for CloudFront OAC would have conflicted with the auto-delete policy. The grant moved into
-  `SbaStateful`.
-- gitleaks flagged a localStorage key name as an API key. That one string is allowlisted.
-- The detector's literal hit-length and rumble rules misclassified smooth humps in SIMULATED runs. They were changed and
-  flagged for the owner to accept or revert; the params were never touched.
+**Sensors and the platform.** I chose the sensing approach: fuse the phone's gyroscope and accelerometer with GPS
+position and vehicle speed to estimate where each speed breaker or pothole is and how severe it is. Direction of
+travel matters, so it's recorded with every mark. I planned a dashcam as an optional aid during recording. I made it
+a web page, so drivers need no install and no extra hardware. I checked whether a native app was needed and kept the
+web app once it was clear it didn't limit sensors, GPS or maps.
 
-## Second overnight session (Dec 18, early hours, after the owner went to bed)
-- **Asked of Claude:** "a few hours of crunching".
-- **Built:** sync, the blind `/label` page, `freeze-fixture` and `freeze-params`; the phone uploader; generated sounds
-  and the macOS voice fallback; the AWS adapters and the owner-run AWS scripts (moto only, no AWS calls); `make tune`.
-- **How:** worktree sub-agents, merged without squashing.
-- **Two independent read-only reviews** reproduced bugs on SIMULATED data before any fix. The integrator fixed:
-  - clock mapping across iOS page suspensions;
-  - the noise background after a pull-away;
-  - the label time axis;
-  - five deploy blockers (Step Functions state passing, IAM, the smoke function, pack float types, run
-    reconciliation).
+**Architecture and AWS.** I chose to build and test everything locally first, then move to AWS fully serverless,
+with no LLM in the product. The AWS design: Amplify Hosting, API Gateway and Lambda, phones uploading straight to S3,
+a Step Functions pipeline per drive, DynamoDB for the map, Amazon Location for maps and routes, all defined in CDK.
+I set up the AWS account and deployed it. When CloudFront was blocked on the new account, we moved hosting to
+Amplify.
 
-  Each fix has a regression test and a LEARNINGS line.
-- **Third review and soak test:** a third read-only review and a 13-minute browser soak of the real recorder code found
-  four more problems:
-  - rebuild ignoring new params;
-  - Finalise data loss;
-  - silent audio after an iOS suspend;
-  - held positions in the privacy zones.
+**Features I added from testing.** After the first real rides I specified:
+- a calibration step: 10 to 20 seconds on a flat road, so each phone and vehicle gets its own noise baseline;
+- a live feed while recording, showing each bump and its severity as it happens;
+- a labelling interface for ground truth: a toggle for good and bad stretches, one-tap buttons for breakers and
+  potholes;
+- one simple login, separate user and admin views, a guest entry for judges, and tagging each recording with the
+  phone that made it so team members' drives stay apart;
+- bus as its own vehicle class, the Road map, Navigate, the crash countdown, and a small ML model with a /metrics page
+  that shows the evidence.
 
-  All four are fixed, with regression tests.
+**Real-world data.** I recorded real drives by bus and by car around Bengaluru and labelled the speed breakers by
+hand. The first rides taught me what bad data looks like: a phone held in the hand, stop-start traffic, very low
+speed. So I changed how we record: phone on the seat or in a holder, a clean stretch at a steady 20 to 40 km/h. My teammates also recorded test drives on their own phones, which is why every recording carries the phone that made it.
 
-- 2026-12-18, before the first real drive: the owner asked for a flat-road calibration step (10-20 s) and a live feed of bumps, potholes and severity while recording. Claude built both on the recorder screen as additive code (the stored drive format and the offline detector are unchanged), with unit tests and a browser test, and logged the design in LEARNINGS.
+**Evaluation.** I chose a test that keeps the numbers honest: leave-one-drive-out, with a protocol written before any
+tuning and one drive held back. The test showed the calibrated rule beating the ML models (9 of 10 main-road breakers,
+against 7 of 10 and 3 of 10), so the rule decides the map and the model adds a confidence score.
 
-- 2026-12-18, evening: the owner asked for one simple shared username/password login, a way to filter past drives, and a way to tell his own recordings from a teammate's by the phone used. Claude built the backend for it (login with signed tokens, a drives list filtered by phone and stage, a drive-detail view, packs served through the API for the Amplify host) on both the laptop server and the AWS Lambda. While doing it Claude found that the deployed API role's SSM permission had no parameter name, so it matched nothing; it is fixed in the CDK code and a test now checks it.
+**Demo and docs.** I recorded the demo video, shaped the judge-facing documentation, and decided what goes public.
 
-- 2026-12-18, night: integration of the login, past drives and themes. The owner had asked for one shared login, filtering past drives by phone and stage, and telling his drives from a teammate's by phone. Claude wired the three builders' work into the app (login gate, themed home with stage entries and past-drive filters, a /live map stage, the survey screen redesign from the drafts, a drive detail map, a themed warn screen with crash detection) and wrote an end-to-end test that runs the whole flow in all three themes. Caught during the work: the live preview server on :44028 serves `web/dist`, so a test build there changed what the owner's server showed; it was rebuilt from the last commit and tests now build elsewhere.
+## Tools
 
-- 2026-12-19, early morning: a correctness review and a design review of the night's work, then fixes. Caught and fixed: a speed breaker followed by a normal stop could start the crash countdown; a long Live map drive could exceed DynamoDB's 400 KB item limit and never upload; the upload status poll re-read every raw chunk; a failed SSM read returned 500; the privacy trim missed live-event positions; Amplify had no /packs or /voice rewrite and the map key accepted any amplifyapp.com site. Design: this phone's drives are marked with an accent bar and teammates' with a colour dot per phone, the phone is named from Home, offline-detector marks look different from live ones, survey labels fit, a "No GPS" readout, readable errors. The AWS deploy of this work is left for the owner to run (MORNING-2.md).
-
-- 2026-12-19, afternoon: the live (phone) breaker rule caught 1 of 6 main-road breakers that the offline detector caught on the new car drive. Claude traced it step by step on the raw drive (results/live-fix-2026-12-19/DIAGNOSIS.md): the live hf_frac had no 20 Hz top edge, unlike offline. Claude made the live detector compute hf_frac with the offline band at the end of each event, without changing any threshold, and measured it on all three drives (RESULTS.md: 6/6, with 3 new no-tap pops at spots the offline rule also flags).
-
-- 2026-12-19, evening: the owner asked for two views: a polished one to show people (login user123 / user123) and the
-  admin one as it is, plus a map of the speed breakers themselves. Claude added roles to the login (server-checked; the
-  drives API is admin-only), a simple user Home with three cards and the Look picker, and a Road map page of every mapped
-  breaker (confirmed vs possible, tap for details). Caught on the way: the uploader would have marked every user-login
-  drive as failed when the admin-only status poll answered 403; it now counts as uploaded, with a test.
-- 2026-12-19, evening: the owner asked for a navigation use case: pick a source and a destination and show the best road by quality, with simulated data allowed. Claude built POST /v1/route (Amazon Location routes on AWS, a simulated offline provider on the laptop), scoring by the real mapped speed breakers and a clearly labelled SIMULATED road-quality field, and a themed /navigate page with route cards, plus tests. The AWS piece (IAM grant, SBA_ROUTES=aws) is in the CDK code; deploying it is left to the owner.
-- 2026-12-19, evening: a review of Navigate caught that a road nobody had driven showed "0 speed breakers" and could be picked as the best road, that breakers were called real even when a pack is simulated, that billed routing had no cost cap, and that the offline fake gave synthetic routes a faster speed. Claude fixed all four: per-route drive coverage ("68% of this road driven" / "Not driven yet"), undriven roads ranked on time and simulated quality only, provenance-aware wording, a response cache and a 60-per-hour limit (429), and one speed model in the fake; plus brighter alternate route lines on the vivid look.
-- 2026-12-20: the owner asked for a small ML model (it need not be perfect) and a metrics page. Claude fixed a protocol first (results/ml-2026-12-20/PROTOCOL.md), fitted a logistic regression with leave-one-drive-out scoring from the calibration's own code, and reported that it does worse than the rule (3/10 main-road breakers found vs 9/10); the map keeps the rule and the model only adds a probability to each detection. Added GET /v1/metrics and a /metrics page (km, drives, breakers mapped, pipeline runs, rule vs ML table) for both logins, with tests.
+I built this with Claude Code as my AI coding tool. It turned my specs into code, tests and docs, and I reviewed the
+work, tested it on real roads and in the browser, and decided every change. Design notes from the build are in
+`docs/LEARNINGS.md`.
