@@ -1,0 +1,303 @@
+{
+ "protocol": "PROTOCOL.md",
+ "held_out_not_read": "01MA7393QCXHGB53CR73YTXP3P",
+ "n_breaker_taps": {
+  "01MA4MR9ZJW8WVYA7GN37P348P": 7,
+  "01MA703T6NBNW06103XQEK87DT": 4,
+  "01MA718YETNJ2XJTDP5GCSD9MW": 6,
+  "01MA72TV0KG7Y7EEW5W3YJVQMQ": 1
+ },
+ "n_breaker_taps_main": {
+  "01MA4MR9ZJW8WVYA7GN37P348P": 3,
+  "01MA703T6NBNW06103XQEK87DT": 0,
+  "01MA718YETNJ2XJTDP5GCSD9MW": 6,
+  "01MA72TV0KG7Y7EEW5W3YJVQMQ": 1
+ },
+ "main_km": {
+  "01MA4MR9ZJW8WVYA7GN37P348P": 2.58,
+  "01MA703T6NBNW06103XQEK87DT": 0.0,
+  "01MA718YETNJ2XJTDP5GCSD9MW": 3.0,
+  "01MA72TV0KG7Y7EEW5W3YJVQMQ": 1.03
+ },
+ "main_km_total": 6.61,
+ "lodo_folds": [
+  {
+   "test": "01MA4MR9ZJW8WVYA7GN37P348P",
+   "params": {
+    "L": 0.6,
+    "Hc": 0.25,
+    "J": 2.5
+   },
+   "train_main_f1": 0.875,
+   "n_tied": 6,
+   "test_MAIN": {
+    "tp": 3,
+    "fp": 0,
+    "fn": 0,
+    "fp_on_pothole": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0
+   },
+   "test_ALL": {
+    "tp": 6,
+    "fp": 0,
+    "fn": 1,
+    "fp_on_pothole": 0,
+    "precision": 1.0,
+    "recall": 0.8571,
+    "f1": 0.9231
+   },
+   "test_main_km": 2.58
+  },
+  {
+   "test": "01MA703T6NBNW06103XQEK87DT",
+   "params": {
+    "L": 0.6,
+    "Hc": 0.25,
+    "J": 2.5
+   },
+   "train_main_f1": 0.9091,
+   "n_tied": 6,
+   "test_MAIN": {
+    "tp": 0,
+    "fp": 0,
+    "fn": 0,
+    "fp_on_pothole": 0,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0
+   },
+   "test_ALL": {
+    "tp": 2,
+    "fp": 5,
+    "fn": 2,
+    "fp_on_pothole": 2,
+    "precision": 0.2857,
+    "recall": 0.5,
+    "f1": 0.3636
+   },
+   "test_main_km": 0.0
+  },
+  {
+   "test": "01MA718YETNJ2XJTDP5GCSD9MW",
+   "params": {
+    "L": 0.6,
+    "Hc": 0.25,
+    "J": 2.5
+   },
+   "train_main_f1": 1.0,
+   "n_tied": 12,
+   "test_MAIN": {
+    "tp": 6,
+    "fp": 2,
+    "fn": 0,
+    "fp_on_pothole": 1,
+    "precision": 0.75,
+    "recall": 1.0,
+    "f1": 0.8571
+   },
+   "test_ALL": {
+    "tp": 6,
+    "fp": 3,
+    "fn": 0,
+    "fp_on_pothole": 1,
+    "precision": 0.6667,
+    "recall": 1.0,
+    "f1": 0.8
+   },
+   "test_main_km": 3.0
+  },
+  {
+   "test": "01MA72TV0KG7Y7EEW5W3YJVQMQ",
+   "params": {
+    "L": 0.6,
+    "Hc": 0.25,
+    "J": 3
+   },
+   "train_main_f1": 0.9474,
+   "n_tied": 12,
+   "test_MAIN": {
+    "tp": 0,
+    "fp": 0,
+    "fn": 1,
+    "fp_on_pothole": 0,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0
+   },
+   "test_ALL": {
+    "tp": 0,
+    "fp": 0,
+    "fn": 1,
+    "fp_on_pothole": 0,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0
+   },
+   "test_main_km": 1.03
+  }
+ ],
+ "lodo_pooled": {
+  "MAIN": {
+   "tp": 9,
+   "fp": 2,
+   "fn": 1,
+   "fp_on_pothole": 1,
+   "precision": 0.8182,
+   "recall": 0.9,
+   "f1": 0.8571
+  },
+  "ALL": {
+   "tp": 14,
+   "fp": 8,
+   "fn": 4,
+   "fp_on_pothole": 3,
+   "precision": 0.6364,
+   "recall": 0.7778,
+   "f1": 0.7
+  },
+  "MAIN_fp_per_km": 0.302
+ },
+ "current_rule": {
+  "params": {
+   "L": 1.0,
+   "Hc": 0.25,
+   "J": 0
+  },
+  "per_drive": {
+   "01MA4MR9ZJW8WVYA7GN37P348P": {
+    "MAIN": {
+     "tp": 3,
+     "fp": 0,
+     "fn": 0,
+     "fp_on_pothole": 0,
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0
+    },
+    "ALL": {
+     "tp": 6,
+     "fp": 1,
+     "fn": 1,
+     "fp_on_pothole": 1,
+     "precision": 0.8571,
+     "recall": 0.8571,
+     "f1": 0.8571
+    },
+    "main_km": 2.58
+   },
+   "01MA703T6NBNW06103XQEK87DT": {
+    "MAIN": {
+     "tp": 0,
+     "fp": 0,
+     "fn": 0,
+     "fp_on_pothole": 0,
+     "precision": 0.0,
+     "recall": 0.0,
+     "f1": 0.0
+    },
+    "ALL": {
+     "tp": 2,
+     "fp": 2,
+     "fn": 2,
+     "fp_on_pothole": 0,
+     "precision": 0.5,
+     "recall": 0.5,
+     "f1": 0.5
+    },
+    "main_km": 0.0
+   },
+   "01MA718YETNJ2XJTDP5GCSD9MW": {
+    "MAIN": {
+     "tp": 6,
+     "fp": 8,
+     "fn": 0,
+     "fp_on_pothole": 1,
+     "precision": 0.4286,
+     "recall": 1.0,
+     "f1": 0.6
+    },
+    "ALL": {
+     "tp": 6,
+     "fp": 12,
+     "fn": 0,
+     "fp_on_pothole": 2,
+     "precision": 0.3333,
+     "recall": 1.0,
+     "f1": 0.5
+    },
+    "main_km": 3.0
+   },
+   "01MA72TV0KG7Y7EEW5W3YJVQMQ": {
+    "MAIN": {
+     "tp": 0,
+     "fp": 0,
+     "fn": 1,
+     "fp_on_pothole": 0,
+     "precision": 0.0,
+     "recall": 0.0,
+     "f1": 0.0
+    },
+    "ALL": {
+     "tp": 0,
+     "fp": 1,
+     "fn": 1,
+     "fp_on_pothole": 0,
+     "precision": 0.0,
+     "recall": 0.0,
+     "f1": 0.0
+    },
+    "main_km": 1.03
+   }
+  },
+  "pooled": {
+   "MAIN": {
+    "tp": 9,
+    "fp": 8,
+    "fn": 1,
+    "fp_on_pothole": 1,
+    "precision": 0.5294,
+    "recall": 0.9,
+    "f1": 0.6667
+   },
+   "ALL": {
+    "tp": 14,
+    "fp": 16,
+    "fn": 4,
+    "fp_on_pothole": 3,
+    "precision": 0.4667,
+    "recall": 0.7778,
+    "f1": 0.5833
+   },
+   "MAIN_fp_per_km": 1.21
+  }
+ },
+ "final_fit_all4": {
+  "params": {
+   "L": 0.6,
+   "Hc": 0.25,
+   "J": 2.5
+  },
+  "n_tied": 6,
+  "in_sample_MAIN": {
+   "tp": 10,
+   "fp": 2,
+   "fn": 0,
+   "fp_on_pothole": 1,
+   "precision": 0.8333,
+   "recall": 1.0,
+   "f1": 0.9091
+  },
+  "in_sample_ALL": {
+   "tp": 15,
+   "fp": 9,
+   "fn": 3,
+   "fp_on_pothole": 3,
+   "precision": 0.625,
+   "recall": 0.8333,
+   "f1": 0.7143
+  },
+  "MAIN_fp_per_km": 0.302
+ }
+}

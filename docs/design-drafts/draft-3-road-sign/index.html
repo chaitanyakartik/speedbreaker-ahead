@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121212">
+<title>Speed-Breaker Ahead · Draft 3 · Road Sign</title>
+<link rel="icon" href="data:,">
+<link rel="preload" href="fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<!--
+THESIS: The app speaks the language every Indian driver already reads at speed: IRC road signs. Hazards are warning
+triangles, speed is a speed-limit disc, stop is an octagon, the crash screen is a red danger board.
+WORLD: Retroreflective sign sheeting on a dimmed Voyager map. Sign red, sign white, kerb yellow on black, informatory
+blue, highway green. Overpass (a Highway Gothic descendant) in heavy weights, tabular numerals.
+FIRST VIEWPORT: Road runs straight up the screen; signs stand on it ahead of a blue heading puck; a yellow caution
+plate drops in for the hazard just detected.
+SIGNATURE: Severity as a supplementary plate under each sign (1-3 yellow bars, the app's grades). Hold-to-stop fills
+the octagon plate.
+RISK: Signage reads as official. Every sign stays on the real IRC grammar so it never reads as decoration.
+-->
+<nav class="switch" aria-label="Screens">
+  <span class="switch-title">Draft 3: Road Sign</span>
+  <a href="#live">Live map</a><a href="#survey">Survey</a><a href="#crash">Crash</a>
+</nav>
+<main id="phone" class="phone"></main>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

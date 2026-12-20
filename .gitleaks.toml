@@ -1,0 +1,24 @@
+# gitleaks config (STACK-LOCAL §9.3 secrets-scan): the default rules plus repo-specific ones.
+title = "speedbreaker-ahead"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "aws-account-id"
+description = "12-digit AWS account ID"
+regex = '''(?i)(account[_-]?id|aws:\s*\d|arn:aws:[a-z0-9-]+:[a-z0-9-]*:)\D{0,8}(\d{12})'''
+secretGroup = 2
+keywords = ["account", "arn:aws"]
+
+[[rules]]
+id = "amazon-location-api-key"
+description = "Amazon Location API key"
+regex = '''v1\.public\.[A-Za-z0-9_-]{20,}'''
+keywords = ["v1.public."]
+
+[allowlist]
+description = "Known non-secrets: localStorage key names; fake AWS test fixtures (moto) in tests/ history"
+regexes = ['''sba\.record\.prefs\.v1''', '''sba\.passcode''', '''sba\.labeller''',
+           '''123456789012''',            # AWS documentation example account ID, used by moto tests
+           '''ASIAY34FZKBOKMUTVV7A''']    # a fabricated key id in an early moto test (commit 2b184a5); never real

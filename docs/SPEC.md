@@ -317,7 +317,7 @@ built.)
      missing, and a unit test asserts that no committed GPS fix lies outside it.
    - **The plate and face check and blur apply to every published frame:** the Replay export (640×360), the YouTube
      video and the README screenshots.
-6. **Vehicle class is declared per drive:** car, auto or two-wheeler. Fits and comfort lines are kept per class. Advice
+6. **Vehicle class is declared per drive:** car, auto, two-wheeler or bus. Fits and comfort lines are kept per class. Advice
    fitted on a two-wheeler is never shown to a car.
 
 ---
@@ -407,7 +407,7 @@ One Start tap runs the permission rows in order inside one user gesture.
 |---|---|---|
 | Secure page | HTTPS | "Open the https:// link". Motion data needs HTTPS. |
 | Motion | `requestPermission()` granted (iOS); events arriving (Android) | Denied: "Motion access is off for this site. Close the tab, reopen the link and allow." Offer "Record with Sensor Logger instead". Exact iOS retry path: T3. |
-| Sample rate | median of `1000/event.interval` over 3 s | **≥ 45 Hz** green. **25-45 Hz** amber "Low rate {hz} Hz: breakers only". **< 25 Hz** red: Record blocked (warnings still work). |
+| Sample rate | median of `1000/Δ event.timeStamp` over 3 s (overnight deviation: `event.interval`'s unit has differed across browsers; it is stored raw and shown on `/debug`) | **≥ 45 Hz** green. **25-45 Hz** amber "Low rate {hz} Hz: breakers only". **< 25 Hz** red: Record blocked (warnings still work). |
 | Location | a fix with accuracy ≤ 20 m | No fix in 20 s: "Waiting for GPS". Accuracy > 30 m: amber. |
 | Speed field | `coords.speed` non-null and ≥ 0 | Info, not a fail: "Speed computed from position". iOS can report negative or null speed. |
 | Screen stays on | wake lock granted | "Set Auto-Lock to Never for this drive". |
@@ -550,8 +550,12 @@ For each hazard in the pack, with d = distance and Δ = bearing from the car to 
 - the circular difference between the car's course and the hazard's heading is ≤ 45°;
 - the hazard's state allows a warning (§10.5).
 
+**Open conflict (overnight, owner to decide):** with cross-track ≤ 25 m a parallel service lane 20 m away is *not*
+silent; the shared vector follows the rule as written and names the conflict.
+
 Course comes from GPS. Below 5 km/h the last good course is kept. The opposite carriageway therefore stays silent (the
-direction proof at 1:25). Each band fires once per hazard, debounced by hazard ID. Test vectors: opposite carriageway,
+direction proof at 1:25). Each band fires once per hazard, debounced by hazard ID. (Overnight, owner to decide: the warner re-arms a hazard once it is 400 m away or 30 m
+behind, so a second lap of the same loop warns again.) Test vectors: opposite carriageway,
 a parallel service lane 20 m away, heading wrap 359°/1°, stationary car, reversing.
 
 ### 7.4 Trust and the warning [Tier 1 with the §10.8 score; the P thresholds are Tier 2]
@@ -644,6 +648,9 @@ median |accelerationIncludingGravity| near 1.0 means g, near 9.8 means m/s²; an
 The web app logs a `(Date.now(), performance.now())` pair every 10 s. Fit `t_epoch = t_mono + offset (+ drift·t_mono)` by
 least squares. Drift over 50 ppm logs a warning (the clock jumped). A GPS fix is placed at `position.timestamp`, mapped
 to the monotonic clock; the receipt time is not used.
+**Overnight deviation:** the fit is piecewise. iOS can stop `performance.now()` while the page is suspended, so the pairs
+are split wherever `Date.now() − performance.now()` jumps by more than 200 ms, and each piece is fitted on its own; the
+recorder also logs a pair on every hide and show (`sba/core/detect/clocks.py`; LEARNINGS).
 
 ### 8.3 Resampling
 | parameter | value | tag |
@@ -666,7 +673,9 @@ difference over ±1 s, smoothed over 1 s. Samples more than 3 s from an accepted
 - **Gravity direction, Tier 1 (rigid mount):** one fixed direction per drive: the normalised median of
   `accelerationIncludingGravity` over samples with |dv/dt| < 0.5 m/s² and yaw rate < 5 °/s. Up = `accel_sign · ĝ`. If
   the 10 s median direction ever strays more than 10° from it, the drive is flagged `mount_moved` and is left out of
-  every reported number (the fix is a firmer mount, or F25 in Tier 2).
+  every reported number (the fix is a firmer mount, or F25 in Tier 2). (Overnight, owner to decide: the code also drops a drive to level 0 when
+  the still samples spread > 10° or total < 10 s; and `mount_moved` drives still create passes and trust, though
+  `make prove` skips them.)
 - **Gravity direction, Tier 2 (F25, orientation correction):** 4th-order Butterworth low-pass at **0.3 Hz** (DEFAULT),
   zero-phase, computed only from samples with |dv/dt| < 0.5 m/s² and yaw rate < 5 °/s, interpolated across the rest.
 - **Vertical acceleration:** `a_v = a · û − |g|`, with |g| the drive's median norm.
@@ -696,9 +705,10 @@ difference over ±1 s, smoothed over 1 s. Samples more than 3 s from an accepted
 
 ### 8.6 Candidates and features [Tier 1: the level 0/1 rows; the level 2 rows and the echo Tier 2]
 1. Background `σ_bg(t)` = 1.4826 × median absolute deviation of `a_v_hp` over the trailing 30 s, excluding the last 2 s
-   and masked samples.
+   and masked samples. **Overnight addition:** a window with < 10 s of unmasked samples (drive start, just after a
+   stop) uses the drive-level MAD instead (`events.bg_min_history_s`; LEARNINGS).
 2. Threshold `T = max(T_min, k_σ · σ_bg) · vehicle.k_thresh · (1.5 if turn)`, with `T_min` = 1.2 m/s², `k_σ` = 4.0
-   (DEFAULT). `k_thresh`: car 1.0, auto 1.2, two-wheeler 1.5 (DEFAULT).
+   (DEFAULT). `k_thresh`: car 1.0, auto 1.2, two-wheeler 1.5, bus 1.0 (DEFAULT).
 3. Trigger `|a_v_hp| > T` (level 0 uses the band-passed norm).
 4. Window: first trigger − 0.5 s to last + 0.5 s; triggers closer than `max(0.6 s, 1.3 × wheelbase/v)` merge, so front
    and rear axle hits stay one event. Longer than 3.0 s → `rough_stretch` (road quality only, never a hazard).
@@ -709,7 +719,7 @@ difference over ±1 s, smoothed over 1 s. Samples more than 3 s from an accepted
 | `jolt_peak` | max \|a_v_hp\| in the window (m/s²) | 1+ |
 | `jolt_front` | max \|a_v_hp\| in the first 0.6 × wheelbase/v s after t_e; **the jolt used for severity** (`jolt_peak` if the hump smears) | 1+ |
 | `jolt_rms` | RMS of a_v_hp over the window | 1+ |
-| `dur_s`, `hit_len_m` | time above 0.5 T in the first-hit cluster; × v = apparent length along the road | 1+ |
+| `dur_s`, `hit_len_m` | time above 0.5 T in the first-hit cluster; × v = apparent length along the road. **Overnight deviation, pending the owner's accept/revert:** the cluster runs from the run containing t_e until the rear axle arrives (t_e + wheelbase/v); ending it at 0.6 × wheelbase/v capped hit_len at ~1.47 m and made SIMULATED 15 km/h humps `bump_unknown` (LEARNINGS) | 1+ |
 | `echo_lag_s`, `echo_score`, `echo_wb_m` | second envelope-autocorrelation peak in [0.7, 1.4] × wheelbase/v; its height ratio; lag × v | 0+ (computed in Tier 2 only) |
 | `hf_frac` | energy share above 8 Hz | 1+ (off at 25 Hz) |
 | `polarity` | sign of the first excursion beyond 0.5 T on a_v low-passed at 20 Hz minus the prior 2 s median (**not** on a_v_hp: a zero-phase high-pass adds an opposite lobe before a pulse) | 2 |
@@ -738,6 +748,9 @@ class_conf = share of the §8.7 cues that agree with the chosen class
 ```
 - `bump_unknown` merges with either class and is warned as "bump ahead" (group G). It never gets an advised speed.
 - **Rumble strips** (≥ 3 triggers 0.3-1.5 m apart along the road) → `rumble`: merged, never spoken, never a false alarm.
+  **Overnight deviation, pending the owner's accept/revert:** also requires `hf_frac` ≥ 0.35, because a smooth hump's
+  entry, centre and exit lobes met the spacing rule in SIMULATED runs and were silenced (LEARNINGS). Rumble is therefore
+  off at 25 Hz.
 
 **Detector levels** (not the same as build tiers):
 | level | needs | claims allowed |
@@ -759,7 +772,8 @@ beats the rules by ≥ 0.05 on held-out drives with no loss of precision. No dee
 | `hand` / `unknown` | recorded, never merged | 0 |
 
 Vehicles: car (wheelbase 2.45 m DEFAULT, set per car), auto (2.0 m), two-wheeler (1.3 m; roll features off because
-two-wheelers lean; `w_vehicle` = 0.7). Advised speeds are fitted per vehicle class and never mixed.
+two-wheelers lean; `w_vehicle` = 0.7), bus (5.5 m DEFAULT, not measured: published 9-12 m city buses are
+4.9-6.3 m, `docs/evidence/bus-wheelbase-sources.md`). Advised speeds are fitted per vehicle class and never mixed.
 
 ---
 
@@ -813,7 +827,8 @@ A pass is recorded when a drive's processed track goes by a hazard and:
 - **proximity:** Tier 1: the raw track's closest approach to the hazard is ≤ 12 m, and the crossing time is the time of
   closest approach. Tier 2: the snapped chainage crosses the hazard's chainage on the same way, and the raw track is
   ≤ 12 m to the side;
-- **continuity:** no segment break and `gps_ok` within ±3 s of the crossing;
+- **continuity:** no segment break and `gps_ok` within ±3 s of the crossing; (overnight, owner to decide: the code requires
+  accuracy ≤ 30 m on every fix within ±3 s, which is stricter)
 - **quality:** `orient_ok` and detector level ≥ 1.
 
 Key: `(hazard_id, drive_id, crossing_seq)`, where `crossing_seq` numbers repeat crossings within one drive. **Every pass
@@ -1153,6 +1168,11 @@ Extract the video's audio, band-pass 100-2,000 Hz, take the envelope at 50 Hz, c
 acceleration norm within ±5 s of the expected offset. Accept if the peak is ≥ 3× the next-best peak ≥ 0.3 s away. The end
 taps give drift: over 100 ms across the drive → linear correction. Fallback: a ±0.1 s nudge slider in Replay; the manual
 offset is stored in the drive's `sync.json`.
+**Overnight deviations (untuned DEFAULTs; LEARNINGS, CONTRACTS sync section):** each accelerometer axis is band-passed
+before the norm; the tap search starts 0.25 s after the marker (the marker is the Yes/Stop touch); up to 4 double-tap
+candidates are tried, earliest accepted wins; the double tap's own echo is not counted as the "next-best peak" (a
+clean double tap otherwise scores about 2 and the 3× rule refuses every one); the drive time axis is wall time through
+the piecewise clock (§8.2), so labels survive a page suspension; the manual nudge lives in the `/label` page.
 
 ### 13.4 Matching and metrics [Tier 1: per-pass breaker precision and recall + the direction check; the rest Tier 2]
 **Per pass (time, on the synced clock):** a detection matches a label if |t_det − t_label| ≤ **1.0 s**, one-to-one,

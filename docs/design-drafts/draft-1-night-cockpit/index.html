@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07080a">
+<title>Speed-Breaker Ahead · Draft 1 · Night Cockpit</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ============ #live : MAP stage while driving ============ -->
+<section class="screen" id="live" hidden>
+  <div class="map" id="map-live"></div>
+  <div class="vignette-top"></div>
+  <div class="vignette-bottom"></div>
+
+  <header class="status">
+    <span class="rec"><i class="dot"></i><span class="num">12:48</span></span>
+    <span class="stat"><span class="ic" data-icon="gps"></span>±9 m</span>
+    <span class="stat"><span class="ic" data-icon="sensor"></span>100 Hz</span>
+  </header>
+
+  <div class="toast" role="status">
+    <span class="toast-glyph breaker" data-icon="breaker"></span>
+    <span class="toast-text">
+      <b>Speed breaker</b>
+      <span>severity 2 <em>·</em> 18 km/h</span>
+    </span>
+    <span class="toast-sev" data-sev="2"></span>
+  </div>
+
+  <div class="cluster">
+    <div class="flank left">
+      <span class="flank-label">Logged</span>
+      <span class="count breaker"><span data-icon="breaker"></span><b class="num">4</b></span>
+      <span class="count pothole"><span data-icon="pothole"></span><b class="num">3</b></span>
+    </div>
+    <div class="speed">
+      <span class="speed-num num">27</span>
+      <span class="speed-unit">km/h</span>
+    </div>
+    <div class="flank right">
+      <span class="flank-label">Ahead</span>
+      <span class="ahead pothole"><span data-icon="pothole"></span><b class="num">70</b><small>m</small></span>
+      <span class="trip num">3.4 km</span>
+    </div>
+  </div>
+  <div class="rail" aria-hidden="true"><div class="rail-ticks"></div><i class="rail-mark" style="--v:.3375"></i></div>
+
+  <nav class="controls">
+    <button class="btn-speak on" aria-pressed="true"><span data-icon="speaker"></span><span>Speak</span></button>
+    <button class="btn-hold"><span class="hold-fill" style="--p:.0"></span><span data-icon="stop"></span><span>Hold to stop</span></button>
+  </nav>
+  <div class="attrib">© OpenStreetMap contributors</div>
+</section>
+
+<!-- ============ #survey : SURVEY stage ============ -->
+<section class="screen" id="survey" hidden>
+  <header class="status solid">
+    <span class="rec"><i class="dot"></i><span class="num">08:12</span></span>
+    <span class="mode">Survey</span>
+    <span class="stat"><span class="ic" data-icon="gps"></span>±9 m</span>
+    <span class="stat"><span class="ic" data-icon="sensor"></span>100 Hz</span>
+  </header>
+  <div class="survey-map">
+    <div class="map" id="map-survey"></div>
+    <div class="legend">
+      <span><i class="lg hollow"></i>Your taps</span>
+      <span><i class="lg filled"></i>Detector</span>
+    </div>
+    <div class="mini-speed"><b class="num">24</b><small>km/h</small></div>
+    <div class="attrib in">© OpenStreetMap contributors</div>
+  </div>
+
+  <div class="pad">
+    <div class="stretch-row">
+      <button class="stretch good on" aria-pressed="true">
+        <span class="stretch-ic" data-icon="good"></span>
+        <span class="stretch-txt"><b>Good road</b><span class="num live-timer">00:42</span></span>
+        <span class="stretch-state">ON</span>
+      </button>
+      <button class="stretch bad" aria-pressed="false">
+        <span class="stretch-ic" data-icon="rough"></span>
+        <span class="stretch-txt"><b>Bad road</b><span>Tap to start</span></span>
+        <span class="stretch-state">OFF</span>
+      </button>
+    </div>
+
+    <div class="tap-row">
+      <button class="tap breaker">
+        <span class="tap-count num">6</span>
+        <span class="tap-glyph" data-icon="breaker"></span>
+        <b>Speed breaker</b>
+      </button>
+      <button class="tap pothole">
+        <span class="tap-count num">3</span>
+        <span class="tap-glyph" data-icon="pothole"></span>
+        <b>Pothole</b>
+      </button>
+    </div>
+
+    <div class="foot-row">
+      <button class="btn-undo"><span data-icon="undo"></span><span class="undo-txt"><b>Undo</b><span>Pothole · 4 s ago</span></span></button>
+      <button class="btn-hold"><span class="hold-fill" style="--p:.0"></span><span data-icon="stop"></span><span>Hold 2 s to stop</span></button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ #crash : crash overlay ============ -->
+<section class="screen" id="crash" hidden>
+  <div class="crash-bg"></div>
+  <div class="crash-head">
+    <span class="crash-ic" data-icon="crash"></span>
+    <h1>Crash detected</h1>
+    <p>Alerting your emergency contact in</p>
+  </div>
+  <div class="countdown">
+    <svg class="ring" viewBox="0 0 300 300" aria-hidden="true">
+      <circle cx="150" cy="150" r="138" class="ring-track"/>
+      <circle cx="150" cy="150" r="138" class="ring-arc" pathLength="100" style="--p:1"/>
+      <g class="ring-ticks"></g>
+    </svg>
+    <span class="cd-num num">30</span>
+    <span class="cd-unit">seconds</span>
+  </div>
+  <div class="crash-foot">
+    <button class="btn-ok">I'm OK</button>
+    <p class="loc"><span data-icon="pin"></span>Kasturba Rd, Bengaluru<br><span class="num">12.97288, 77.59457 · ±9 m</span></p>
+    <button class="btn-send"><span data-icon="send"></span>Send alert now</button>
+  </div>
+</section>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,224 @@
+{
+ "protocol": "PROTOCOL.md (addendum: gradient-boosted trees)",
+ "folds": [
+  {
+   "test": "01MA4MR9ZJW8WVYA7GN37P348P",
+   "name": "bus 20.6 min (recorded as car)",
+   "cfg": {
+    "max_depth": 1,
+    "n_estimators": 50
+   },
+   "threshold": 0.6,
+   "inner_main_f1_by_cfg": [
+    [
+     0.25,
+     {
+      "max_depth": 1,
+      "n_estimators": 50
+     }
+    ],
+    [
+     0.25,
+     {
+      "max_depth": 1,
+      "n_estimators": 100
+     }
+    ],
+    [
+     0.25,
+     {
+      "max_depth": 2,
+      "n_estimators": 50
+     }
+    ],
+    [
+     0.25,
+     {
+      "max_depth": 2,
+      "n_estimators": 100
+     }
+    ]
+   ],
+   "MAIN": {
+    "tp": 2,
+    "fp": 0,
+    "fn": 1
+   },
+   "ALL": {
+    "tp": 4,
+    "fp": 0,
+    "fn": 3
+   }
+  },
+  {
+   "test": "01MA703T6NBNW06103XQEK87DT",
+   "name": "car 16:43",
+   "cfg": {
+    "max_depth": 1,
+    "n_estimators": 50
+   },
+   "threshold": 0.2,
+   "inner_main_f1_by_cfg": [
+    [
+     0.8235294117647058,
+     {
+      "max_depth": 1,
+      "n_estimators": 50
+     }
+    ],
+    [
+     0.8235294117647058,
+     {
+      "max_depth": 1,
+      "n_estimators": 100
+     }
+    ],
+    [
+     0.75,
+     {
+      "max_depth": 2,
+      "n_estimators": 50
+     }
+    ],
+    [
+     0.8,
+     {
+      "max_depth": 2,
+      "n_estimators": 100
+     }
+    ]
+   ],
+   "MAIN": {
+    "tp": 0,
+    "fp": 0,
+    "fn": 0
+   },
+   "ALL": {
+    "tp": 0,
+    "fp": 5,
+    "fn": 4
+   }
+  },
+  {
+   "test": "01MA718YETNJ2XJTDP5GCSD9MW",
+   "name": "car 17:03",
+   "cfg": {
+    "max_depth": 1,
+    "n_estimators": 50
+   },
+   "threshold": 0.1,
+   "inner_main_f1_by_cfg": [
+    [
+     0.6666666666666666,
+     {
+      "max_depth": 1,
+      "n_estimators": 50
+     }
+    ],
+    [
+     0.6666666666666666,
+     {
+      "max_depth": 1,
+      "n_estimators": 100
+     }
+    ],
+    [
+     0.4444444444444444,
+     {
+      "max_depth": 2,
+      "n_estimators": 50
+     }
+    ],
+    [
+     0.4444444444444444,
+     {
+      "max_depth": 2,
+      "n_estimators": 100
+     }
+    ]
+   ],
+   "MAIN": {
+    "tp": 5,
+    "fp": 2,
+    "fn": 1
+   },
+   "ALL": {
+    "tp": 5,
+    "fp": 4,
+    "fn": 1
+   }
+  },
+  {
+   "test": "01MA72TV0KG7Y7EEW5W3YJVQMQ",
+   "name": "car 17:31",
+   "cfg": {
+    "max_depth": 1,
+    "n_estimators": 50
+   },
+   "threshold": 0.5,
+   "inner_main_f1_by_cfg": [
+    [
+     0.5,
+     {
+      "max_depth": 1,
+      "n_estimators": 50
+     }
+    ],
+    [
+     0.5,
+     {
+      "max_depth": 1,
+      "n_estimators": 100
+     }
+    ],
+    [
+     0.36363636363636365,
+     {
+      "max_depth": 2,
+      "n_estimators": 50
+     }
+    ],
+    [
+     0.36363636363636365,
+     {
+      "max_depth": 2,
+      "n_estimators": 100
+     }
+    ]
+   ],
+   "MAIN": {
+    "tp": 0,
+    "fp": 0,
+    "fn": 1
+   },
+   "ALL": {
+    "tp": 0,
+    "fp": 0,
+    "fn": 1
+   }
+  }
+ ],
+ "gbt": {
+  "name": "Gradient-boosted trees",
+  "MAIN": {
+   "tp": 7,
+   "fp": 2,
+   "fn": 3,
+   "fp_pothole_tap": 1,
+   "precision": 0.7778,
+   "recall": 0.7,
+   "f1": 0.7368,
+   "fp_per_km": 0.306
+  },
+  "ALL": {
+   "tp": 9,
+   "fp": 9,
+   "fn": 9,
+   "fp_pothole_tap": 3,
+   "precision": 0.5,
+   "recall": 0.5,
+   "f1": 0.5
+  },
+  "note": "evaluated offline (sklearn GradientBoostingClassifier, results/ml-2026-12-20/fit_gbt.py); not used in the pipeline"
+ }
+}

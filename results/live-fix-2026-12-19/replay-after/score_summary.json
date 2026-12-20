@@ -1,0 +1,578 @@
+{
+ "01MA718YETNJ2XJTDP5GCSD9MW.car": {
+  "before": {
+   "MAIN": {
+    "btaps": 6,
+    "called": 1,
+    "pops": 1,
+    "pops_breaker_tap": 1,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "MID": {
+    "btaps": 0,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "SLOW": {
+    "btaps": 0,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "UNKNOWN": {
+    "btaps": 0,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "ALL": {
+    "btaps": 6,
+    "called": 1,
+    "pops": 1,
+    "pops_breaker_tap": 1,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   }
+  },
+  "after": {
+   "MAIN": {
+    "btaps": 6,
+    "called": 6,
+    "pops": 10,
+    "pops_breaker_tap": 6,
+    "pops_pothole_tap": 1,
+    "pops_no_tap": 3,
+    "no_tap_offline_same": 3
+   },
+   "MID": {
+    "btaps": 0,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "SLOW": {
+    "btaps": 0,
+    "called": 0,
+    "pops": 3,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 3,
+    "no_tap_offline_same": 3
+   },
+   "UNKNOWN": {
+    "btaps": 0,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "ALL": {
+    "btaps": 6,
+    "called": 6,
+    "pops": 13,
+    "pops_breaker_tap": 6,
+    "pops_pothole_tap": 1,
+    "pops_no_tap": 6,
+    "no_tap_offline_same": 6
+   }
+  }
+ },
+ "01MA718YETNJ2XJTDP5GCSD9MW.bus": {
+  "before": {
+   "MAIN": {
+    "btaps": 6,
+    "called": 1,
+    "pops": 1,
+    "pops_breaker_tap": 1,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "MID": {
+    "btaps": 0,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "SLOW": {
+    "btaps": 0,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "UNKNOWN": {
+    "btaps": 0,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "ALL": {
+    "btaps": 6,
+    "called": 1,
+    "pops": 1,
+    "pops_breaker_tap": 1,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   }
+  },
+  "after": {
+   "MAIN": {
+    "btaps": 6,
+    "called": 5,
+    "pops": 14,
+    "pops_breaker_tap": 5,
+    "pops_pothole_tap": 1,
+    "pops_no_tap": 8,
+    "no_tap_offline_same": 5
+   },
+   "MID": {
+    "btaps": 0,
+    "called": 0,
+    "pops": 1,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 1,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "SLOW": {
+    "btaps": 0,
+    "called": 0,
+    "pops": 3,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 3,
+    "no_tap_offline_same": 2
+   },
+   "UNKNOWN": {
+    "btaps": 0,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "ALL": {
+    "btaps": 6,
+    "called": 5,
+    "pops": 18,
+    "pops_breaker_tap": 5,
+    "pops_pothole_tap": 2,
+    "pops_no_tap": 11,
+    "no_tap_offline_same": 7
+   }
+  }
+ },
+ "01MA4MR9ZJW8WVYA7GN37P348P.car": {
+  "before": {
+   "MAIN": {
+    "btaps": 3,
+    "called": 3,
+    "pops": 3,
+    "pops_breaker_tap": 3,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "MID": {
+    "btaps": 2,
+    "called": 2,
+    "pops": 2,
+    "pops_breaker_tap": 2,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "SLOW": {
+    "btaps": 2,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "UNKNOWN": {
+    "btaps": 0,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "ALL": {
+    "btaps": 7,
+    "called": 5,
+    "pops": 5,
+    "pops_breaker_tap": 5,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   }
+  },
+  "after": {
+   "MAIN": {
+    "btaps": 3,
+    "called": 3,
+    "pops": 3,
+    "pops_breaker_tap": 3,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "MID": {
+    "btaps": 2,
+    "called": 2,
+    "pops": 2,
+    "pops_breaker_tap": 2,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "SLOW": {
+    "btaps": 2,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "UNKNOWN": {
+    "btaps": 0,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "ALL": {
+    "btaps": 7,
+    "called": 5,
+    "pops": 5,
+    "pops_breaker_tap": 5,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   }
+  }
+ },
+ "01MA4MR9ZJW8WVYA7GN37P348P.bus": {
+  "before": {
+   "MAIN": {
+    "btaps": 3,
+    "called": 2,
+    "pops": 2,
+    "pops_breaker_tap": 2,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "MID": {
+    "btaps": 2,
+    "called": 2,
+    "pops": 2,
+    "pops_breaker_tap": 2,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "SLOW": {
+    "btaps": 2,
+    "called": 1,
+    "pops": 1,
+    "pops_breaker_tap": 1,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "UNKNOWN": {
+    "btaps": 0,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "ALL": {
+    "btaps": 7,
+    "called": 5,
+    "pops": 5,
+    "pops_breaker_tap": 5,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   }
+  },
+  "after": {
+   "MAIN": {
+    "btaps": 3,
+    "called": 2,
+    "pops": 4,
+    "pops_breaker_tap": 2,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 2,
+    "no_tap_offline_same": 0
+   },
+   "MID": {
+    "btaps": 2,
+    "called": 2,
+    "pops": 2,
+    "pops_breaker_tap": 2,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "SLOW": {
+    "btaps": 2,
+    "called": 1,
+    "pops": 1,
+    "pops_breaker_tap": 1,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "UNKNOWN": {
+    "btaps": 0,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "ALL": {
+    "btaps": 7,
+    "called": 5,
+    "pops": 7,
+    "pops_breaker_tap": 5,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 2,
+    "no_tap_offline_same": 0
+   }
+  }
+ },
+ "01MA703T6NBNW06103XQEK87DT.car": {
+  "before": {
+   "MAIN": {
+    "btaps": 0,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "MID": {
+    "btaps": 0,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "SLOW": {
+    "btaps": 4,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "UNKNOWN": {
+    "btaps": 0,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "ALL": {
+    "btaps": 4,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   }
+  },
+  "after": {
+   "MAIN": {
+    "btaps": 0,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "MID": {
+    "btaps": 0,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "SLOW": {
+    "btaps": 4,
+    "called": 1,
+    "pops": 5,
+    "pops_breaker_tap": 1,
+    "pops_pothole_tap": 2,
+    "pops_no_tap": 2,
+    "no_tap_offline_same": 1
+   },
+   "UNKNOWN": {
+    "btaps": 0,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "ALL": {
+    "btaps": 4,
+    "called": 1,
+    "pops": 5,
+    "pops_breaker_tap": 1,
+    "pops_pothole_tap": 2,
+    "pops_no_tap": 2,
+    "no_tap_offline_same": 1
+   }
+  }
+ },
+ "01MA703T6NBNW06103XQEK87DT.bus": {
+  "before": {
+   "MAIN": {
+    "btaps": 0,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "MID": {
+    "btaps": 0,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "SLOW": {
+    "btaps": 4,
+    "called": 0,
+    "pops": 1,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 1,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "UNKNOWN": {
+    "btaps": 0,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "ALL": {
+    "btaps": 4,
+    "called": 0,
+    "pops": 1,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 1,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   }
+  },
+  "after": {
+   "MAIN": {
+    "btaps": 0,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "MID": {
+    "btaps": 0,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "SLOW": {
+    "btaps": 4,
+    "called": 0,
+    "pops": 3,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 2,
+    "pops_no_tap": 1,
+    "no_tap_offline_same": 0
+   },
+   "UNKNOWN": {
+    "btaps": 0,
+    "called": 0,
+    "pops": 0,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 0,
+    "pops_no_tap": 0,
+    "no_tap_offline_same": 0
+   },
+   "ALL": {
+    "btaps": 4,
+    "called": 0,
+    "pops": 3,
+    "pops_breaker_tap": 0,
+    "pops_pothole_tap": 2,
+    "pops_no_tap": 1,
+    "no_tap_offline_same": 0
+   }
+  }
+ }
+}

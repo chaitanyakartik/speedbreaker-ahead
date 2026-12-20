@@ -1,0 +1,10 @@
+# Calibration protocol (fixed 2026-12-19, before any fitting; not edited afterwards)
+
+- Labelled drives (passenger taps, GPS): 01MA4MR9ZJW8WVYA7GN37P348P (bus, 20.6 min, recorded as car), 01MA703T6NBNW06103XQEK87DT (car 16:43), 01MA718YETNJ2XJTDP5GCSD9MW (car 17:03), 01MA72TV0KG7Y7EEW5W3YJVQMQ (car 17:31). Raw + offline outputs in .sba-data/raw-store/{raw,derived}/<id>/.
+- HELD OUT ENTIRELY (never read for fitting or scoring): 01MA7393QCXHGB53CR73YTXP3P (17:38 live-map video drive, no taps).
+- Ground truth = breaker taps. A detection matches a tap when tap-4.0 s <= det_t <= tap+1.5 s, one-to-one greedy by tap time. Positive prediction = a detection the rule calls breaker. TP = matched breaker tap; FN = breaker tap with no predicted-breaker match; FP = predicted breaker matched to no breaker tap. Labels are used as recorded (no relabelling); separately report how many FPs sit on a pothole tap.
+- Speed band of an event = median GPS speed over +-15 s (from the drive's GPS). MAIN = >= 20 km/h. Report MAIN and ALL bands.
+- Rule family: breaker iff hit_len_m >= L and hf_frac < Hc and jolt_peak >= J. Grid: L in {0.6,0.8,1.0,1.2,1.5}, Hc in {0.15,0.2,0.25,0.3,0.35}, J in {0,1.5,2,2.5,3,3.5}. Fit = the grid point maximising F1 on the MAIN band of the training drives (ties: prefer the current rule L=1.0,Hc=0.25,J=0, then larger J).
+- Leave-one-drive-out: for each of the 4 drives, fit on the other 3, score on the left-out one; sum TP/FP/FN over the 4 folds -> pooled precision, recall, F1 (MAIN and ALL). Also report the CURRENT rule (L=1.0,Hc=0.25,J=0, picked on the bus drive only) scored on each drive, and the final fit on all 4 drives (for shipping).
+- Also report per-km false alarms on MAIN (FP / MAIN km).
+- LIVE detector: the fixed live code in worktree .claude/worktrees/wf_e3a672bf-451-1 (web/src/lib/live.ts; replay harness web/src/lib/replay.test.ts). Score its pops (notable breaker events) per drive with the same matching, MAIN and ALL, current live thresholds (no fitting).

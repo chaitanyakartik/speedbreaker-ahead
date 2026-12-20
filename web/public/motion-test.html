@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Motion rate test (T1)</title>
+<style>body{background:#000;color:#eee;font:18px system-ui;padding:16px}b{color:#FFB000;font-size:40px}button{font-size:22px;padding:14px 20px}</style>
+</head><body>
+<h2>T1: devicemotion rate</h2>
+<p>Tap Start, keep the phone still for 60 s. Needs HTTPS. Write the result into docs/LEARNINGS.md.</p>
+<button id="go">Start</button>
+<p>Rate from timeStamp deltas: <b id="hz">–</b> Hz</p>
+<p>event.interval (raw, as reported): <span id="iv">–</span></p>
+<p>Events: <span id="n">0</span> · elapsed <span id="t">0</span> s · secure context: <span id="sc"></span></p>
+<p id="msg"></p>
+<script>
+document.getElementById('sc').textContent = String(window.isSecureContext);
+let n = 0, t0 = 0, last = 0; const dts = [];
+function on(e) {
+  n++; const ts = e.timeStamp; if (!t0) t0 = ts;
+  if (last) { dts.push(ts - last); if (dts.length > 300) dts.shift(); } last = ts;
+  if (n % 30 === 0) {
+    const s = [...dts].sort((a, b) => a - b), med = s[s.length >> 1];
+    document.getElementById('hz').textContent = med ? (1000 / med).toFixed(1) : '–';
+    document.getElementById('iv').textContent = String(e.interval);
+    document.getElementById('n').textContent = n;
+    document.getElementById('t').textContent = ((ts - t0) / 1000).toFixed(0);
+  }
+}
+document.getElementById('go').onclick = () => {
+  const D = window.DeviceMotionEvent;
+  if (D && typeof D.requestPermission === 'function') {
+    D.requestPermission().then((r) => { document.getElementById('msg').textContent = 'permission: ' + r;
+      if (r === 'granted') addEventListener('devicemotion', on); });
+  } else { addEventListener('devicemotion', on); document.getElementById('msg').textContent = 'no permission prompt on this browser'; }
+};
+</script>
+</body></html>

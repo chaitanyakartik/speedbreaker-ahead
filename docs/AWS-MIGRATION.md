@@ -31,6 +31,19 @@ already work.
 
 ---
 
+> **2026-12-18 deviation:** CloudFront is blocked on this new account until AWS Support verifies it, so the PWA is
+> served by **AWS Amplify Hosting** (`tools/amplify_deploy.sh`, `/v1/<*>` reverse-proxied to the HTTP API) and the map
+> uses **Amazon Location Service Maps v2** via the `SbaMaps` API-key stack. SbaWeb stays in the code for when CloudFront
+> is allowed. See LEARNINGS 2026-12-18. Packs (and voice) have no CloudFront either: the API serves them at
+> `/v1/packs/<*>` (`/v1/voice/<*>`) from the public bucket, and Amplify needs a `/packs/<*>` → `<api>/v1/packs/<*>`
+> rewrite (200) placed before the SPA rule (CONTRACTS §14). The rules live in `infra/amplify-rules.json` (/v1, /packs,
+> /voice, then the SPA rule last) and `tools/amplify_deploy.sh` applies them (`aws amplify update-app --custom-rules`) on
+> every deploy, so they are versioned. The Location key's referers are only `https://main.d1ffa2n9l81sv7.amplifyapp.com/*`
+> plus ngrok/localhost (infra/stacks/maps_stack.py), not every amplifyapp.com site.
+> `amplify_deploy.sh` builds into `build/amplify-dist` (override with `SBA_WEB_OUT`), never `web/dist`, which the local
+> preview serves. **Deploy order:** SSM `/sba/login` + `/sba/auth-secret` (created 2026-12-19), then `cdk deploy SbaCompute`
+> (login routes + the SSM ARN fix), then the Amplify rules, then the web: the new web gates every page on `/v1/auth/login`.
+
 ## 1. Region: ap-south-1 (Mumbai) for everything
 | need | in ap-south-1? | evidence |
 |---|---|---|
@@ -61,7 +74,7 @@ Kajal neural for en-IN (and for hi-IN, for Tier 2).
 | Base map | MapLibre + OSM raster tiles | the same OSM tiles. **Optional / Tier 2:** an **Amazon Location Maps v2** style via an API key (maps only, referer-restricted), falling back to OSM; AttributionControl always on | the map itself (captioned "Base map: Amazon Location Service" only if that style is used) | 1 (Location optional / 2) |
 | Map matcher | none in Tier 1 (raw GPS + heading); corridor nearest-edge in Tier 2 | **Location SnapToRoads** (≤ 200 points per call) then the corridor nearest-edge step | snapped vs raw trace | 2 |
 | Geofence | haversine | **Location geofence collection** `sba-hazards` + `ForecastGeofenceEvents` | console circles; "140 m, ENTER in 9 s", opposite heading empty | 3 |
-| Routes | fixture | **Location CalculateRoutes**, `MaxAlternatives` | route cards | 2, gated |
+| Routes (Navigate, `POST /v1/route`, CONTRACTS §15) | `SBA_ROUTES` unset: SIMULATED local provider (a recorded drive's path + synthetic arcs, no network) | **Amazon Location Routes v2** `geo-routes:CalculateRoutes` (Car, `MaxAlternatives=2`, `LegGeometryFormat=Simple`) from the `api` Lambda (`SBA_ROUTES=aws`, IAM below); no API key. Road quality on the cards stays SIMULATED (`sba/sim/road_quality.py`, kept in the bundle) | the /navigate route cards | built 2026-12-19 |
 | Logs and metrics | jsonl + stdout | **CloudWatch Logs** (7-day retention) + Embedded Metric Format | one log line | 1 |
 | Write passcode | `.env` | **SSM Parameter Store** SecureString | — | 1 |
 | Cost guard | — | **AWS Budgets** with credits excluded | — | 1 |
@@ -132,7 +145,8 @@ direct `StartSpeechSynthesisTask` integration, because that names its output fil
 
 ### 3.3 Lambda packaging (no Docker)
 - `make bundle` (includes `sba/params/`, so Lambda runs the frozen parameters): `uv pip install --python-platform aarch64-manylinux2014 --python-version 3.12 --target build/lambda
-  numpy scipy`, then copies `sba/` without `api/local_server.py` and without the eval tools. (Tier 2: it also copies
+  numpy scipy`, then copies `sba/` without `api/local_server.py`, without the eval tools and without
+  `sim/synth_drive.py` (`sim/road_quality.py` stays: `POST /v1/route` samples the SIMULATED quality field; 2026-12-19). (Tier 2: it also copies
   `data/roads/corridor.geojson` into the bundle at `sba/data/corridor.geojson`, and a unit test asserts it is there.)
 - **The zip is first invoked on Friday night** (the first deploy, §7): its handler runs `import scipy.signal`. If that
   fails, rebuild with `--python-platform aarch64-manylinux_2_28` (the python3.12 runtime is Amazon Linux 2023, glibc
@@ -173,16 +187,19 @@ deploy to fail. The pipeline steps share one role built with CDK grants.
 |---|---|---|
 | **pipeline role** (detect, merge, publish, finish, mark_failed; Tier 2 adds snap, match, fit, trust) | `table.grant_read_write_data`; `raw_bucket.grant_read_write`; `public_bucket.grant_read_write` (packs); Tier 2: `geo-routes:SnapToRoads`; Tier 3: `geo:BatchPutGeofence, BatchDeleteGeofence, ListGeofences` | table; both buckets; (route provider; collection) |
 | `api` | `s3:PutObject` (to presign) | `raw/*` in the raw bucket |
-| | `s3:ListBucket` with prefix `raw/*` (the 409 missing-chunks check) | raw bucket |
-| | `ssm:GetParameter` (+ `kms:Decrypt` on the AWS-managed SSM key) | `/sba/write-passcode` |
+| | `s3:ListBucket` with prefix `raw/*`, `derived/*` (the 409 missing-chunks check; a missing derived file is then 404, not 403) | raw bucket |
+| | `s3:GetObject` `raw/*`, `derived/*` (drive detail: track.json, detections.json, raw chunks before processing) | raw bucket |
+| | `s3:GetObject` + `s3:ListBucket` on `packs/*`, `voice/*` (`GET /v1/packs/…` for hosts without CloudFront) | public bucket |
+| | `ssm:GetParameter` (+ `kms:Decrypt` via SSM) | `/sba/write-passcode`, `/sba/login`, `/sba/auth-secret` (by full parameter ARN; see LEARNINGS 2026-12-18 on the ARN fix) |
 | | `dynamodb:GetItem, Query, PutItem, UpdateItem` (incl. reading `EVAL#latest`) | table |
 | | `states:StartExecution` | pipeline state machine |
-| | `geo:ForecastGeofenceEvents` (Tier 3) / `geo-routes:CalculateRoutes` (Tier 2) | collection / route provider |
+| | `geo-routes:CalculateRoutes` (Navigate, **in compute_stack.py since 2026-12-19**; UNVERIFIED until deployed) | `arn:aws:geo-routes:<region>::provider/default` |
+| | `geo:ForecastGeofenceEvents` (Tier 3) | collection |
 | | no delete rights: `POST /v1/admin/reset-demo` exists only locally; on AWS, `make reset-demo` runs on the laptop with the owner's profile | — |
 | `voice_synth` (Tier 2) | `polly:SynthesizeSpeech` (resource `*`; the action has no per-voice ARN); `s3:PutObject` `voice/*` | public bucket |
 | `write_manifest` (Tier 2) | `s3:ListBucket` (prefix `voice/*`), `s3:PutObject` `voice/manifest.json` | public bucket |
 | pipeline / voice state machine roles | `lambda:InvokeFunction` on their own functions; log delivery | — |
-| CloudFront | OAC `s3:GetObject` | public bucket |
+| CloudFront | OAC `s3:GetObject`, granted in `SbaStateful` to any distribution of this account (`AWS:SourceArn` = `distribution/*`): naming the `SbaWeb` distribution would make a cross-stack cycle, and a second bucket policy in `SbaWeb` would overwrite the auto-delete one | public bucket |
 | browser (optional / Tier 2) | Location API key: `geo-maps:*` on the default provider | allowed referers: the CloudFront domain (+ ngrok while testing); **expires 2027-02-28** (results are unannounced; the README's "Run it yourself" says how to rotate it) |
 | `make rebuild` / `make process` / `make push-drives` / `make reset-demo` / `make publish-static` / `make clips-polly` / `make voice-aws` | run on the laptop with the owner's profile `winterhacks` (admin operations; `clips-polly` needs `polly:SynthesizeSpeech`) | — |
 
@@ -196,7 +213,7 @@ deploy to fail. The pipeline steps share one role built with CDK grants.
 - **Budgets** in `SbaStateful` with `CostTypes.IncludeCredit: false` (the default includes credits, which keeps alerts
   silent while credits pay; VERIFIED,
   https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-budgets-budget-costtypes.html). Actual-cost
-  alerts at $5 / $15 / $40 by email; test that one arrives. Budgets refresh slowly (8-12 h reported, UNVERIFIED), so the
+  alerts at $5 / $8 / $10 by email (a $10/month budget, owner 2026-12-18; the account is on the AWS Free plan, $100 credit); test that one arrives. Budgets refresh slowly (8-12 h reported, UNVERIFIED), so the
   owner also opens Billing → Bills (all Regions) once a day.
 - **Serverless only:** no NAT gateway, VPC, EC2, ALB or RDS. DynamoDB on-demand.
 - **Throttles:** HTTP API default stage at 10 requests/s, burst 20. Writes need the passcode. Lambda reserved concurrency
@@ -206,6 +223,11 @@ deploy to fail. The pipeline steps share one role built with CDK grants.
 - **Location** (Tier 2 only): the phone never calls Location per GPS fix. SnapToRoads runs once per drive (a 20-minute drive at 1 Hz is
   about 1,200 fixes = 6 calls of ≤ 200). The map is loaded by people looking at the Map page. Per-request prices were
   not fetched (UNVERIFIED): read them before Tier 2 uses Location and record them in `docs/evidence/`.
+  Navigate (`POST /v1/route`): at most one CalculateRoutes request per "Find roads" tap, login-gated, under the same
+  stage throttle; nothing calls it in the background. Cost cap in the api Lambda (CONTRACTS §15; design limits, in
+  memory per warm instance): answers cached 10 min per from/to rounded to ~50 m, and 60 calls per hour per login token
+  (per client IP when the passcode is used) → `429 rate_limited`. Worst case is therefore 60 billed calls per hour per
+  token per warm instance. Its per-request price is likewise not fetched (UNVERIFIED).
 - **Polly:** 53 English clips × about 45 characters ≈ 2.4k characters per render (126 clips ≈ 5.7k in Tier 2); rendered
   only by `make clips-polly`.
 - **CloudFront:** default domain (no certificate, no Route 53).
@@ -224,6 +246,10 @@ npm i -g aws-cdk             # the cdk CLI
 make setup
 cdk bootstrap aws://<account>/ap-south-1 --profile winterhacks
 aws ssm put-parameter --name /sba/write-passcode --type SecureString --value '<passcode>' --profile winterhacks
+aws ssm put-parameter --name /sba/login --type SecureString --profile winterhacks \
+    --value '{"users":[{"username":"<admin>","password":"<password>","role":"admin"},{"username":"user123","password":"user123","role":"user"}]}'  # logins + roles (CONTRACTS §14); the old single {"username","password"} = one admin
+aws ssm put-parameter --name /sba/auth-secret --type SecureString --profile winterhacks \
+    --value "$(openssl rand -base64 32)"                             # token-signing secret; never printed or committed
 
 # M0 smoke (Thursday 23:00-23:45 by hand with the AWS CLI; the calls are in the §7 M0 row)
 # `make smoke-aws` (tools/smoke_aws.py) wraps the same calls later and writes REDACTED JSON only to docs/evidence/:
